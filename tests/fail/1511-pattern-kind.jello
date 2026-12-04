@@ -1,0 +1,2 @@
+// error: 2:13: a variant pattern cannot match I32 [E0703]
+match (1) { A => 0, }

@@ -1,0 +1,3 @@
+// error: 4:1: ParseError: expected '}', found the end of the file [E0100]
+let a = 1;
+{ let y = 2;

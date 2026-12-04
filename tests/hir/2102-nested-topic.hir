@@ -1,0 +1,37 @@
+program
+  fn @1 add(%0 x: i32, %1 y: i32) -> i32
+    tail
+      add.wrap: i32
+        local %0: i32
+        local %1: i32
+  global g0 inner: i32
+    block: i32
+      const %2 %: i32
+        i32 3: i32
+      add.wrap: i32
+        block: i32
+          const %3 %: i32
+            add.wrap: i32
+              local %2: i32
+              i32 1: i32
+          mul.wrap: i32
+            local %3: i32
+            i32 10: i32
+        local %2: i32
+  global g1 twice: i32
+    block: i32
+      const %4 %: i32
+        i32 2: i32
+      call @1: i32
+        block: i32
+          const %5 %: i32
+            local %4: i32
+          mul.wrap: i32
+            local %5: i32
+            i32 100: i32
+        local %4: i32
+  add.wrap: i32
+    mul.wrap: i32
+      global g0: i32
+      i32 1000: i32
+    global g1: i32

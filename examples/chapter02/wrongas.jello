@@ -1,0 +1,4 @@
+let describe = fn(): Bytes {
+  try { throw 5; "unreachable" } catch (e) { "got " + (e as Bytes) }
+};
+describe()

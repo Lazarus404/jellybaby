@@ -1,0 +1,9 @@
+enum Color { Red; Green; Blue; }
+
+let name = fn(c: Color): Bytes {
+  match (c) {
+    Red => "red",
+    Green => "green",
+  }
+};
+name(Color.Red)

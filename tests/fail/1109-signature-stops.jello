@@ -1,0 +1,4 @@
+// error: 3:12: parameter x of f needs a type [E0403]
+first;
+let f = fn(x) { x };
+f(1)

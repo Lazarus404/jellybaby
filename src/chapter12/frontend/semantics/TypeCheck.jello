@@ -1,0 +1,1022 @@
+package frontend.semantics;
+
+/** @file Checks the parsed program and builds its typed tree. */
+
+import type { Block, Expr, Param, Program, Stmt, TypeExpr } from frontend.syntax.Ast;
+import { exprAt, stmtAt } from frontend.syntax.Ast;
+import type { Capture, HirExpr, HirFunction, HirOp, HirParam, HirProgram, HirStmt }
+from frontend.hir.Hir;
+import { atOf, ends, endsPath, typeOf } from frontend.hir.Hir;
+import type { Binding } from frontend.semantics.Scope;
+import { capture, declare, declareFunction, depth, enter, fresh, inScope, leave, lookup,
+  restore, setFunction, topLevel }
+from frontend.semantics.Scope;
+import type { Type } from frontend.semantics.Types;
+import { resolve, resolveAt, sameType, typeName } from frontend.semantics.Types;
+import { errorAt, noted, report } from frontend.syntax.Source;
+import { codePoint, indexOf, intText } from support.Text;
+
+// Returns the diagnostic for a construct not built yet, for the caller to throw.
+let _notYet = fn(at: I32, construct: Bytes): Bytes {
+  errorAt(at, "", "not supported yet: " + construct)
+};
+
+/* Reads a decimal literal into its negative representation, which includes I32's otherwise
+ * unrepresentable minimum value. A negative literal is reported from its minus sign at `at`. */
+let _literal = fn(at: I32, digits: Bytes, negative: Bool): I32 {
+  let limit = negative ? -2147483648 : -2147483647;
+  let value = 0;
+  let i = 0;
+
+  while (i < digits.len()) {
+    let digit = digits.get(i) - "0".code;
+
+    if (value < (limit + digit) / 10) {
+      let text = (negative ? "-" : "") + digits;
+      let range = " is out of range for I32 (-2147483648 to 2147483647)";
+      throw errorAt(at, "E0007", "integer literal " + text + range);
+    }
+    value = value * 10 - digit;
+    i++;
+  }
+  negative ? value : -value
+};
+
+// The value of each global by id when it is a `const`, or null when it is a `let`.
+let _constants: Array<?HirExpr> = [];
+// The number of loops around the code being checked, and whether a `break` leaves the innermost.
+let _loops = 0;
+let _broken = false;
+
+// The top-level names, and the locals by id, whose declarations failed.
+let _poisoned: Array<Bytes> = [];
+let _poisonedLocals: Array<I32> = [];
+/* Whether the statement being checked has used a binding whose declaration failed. Its errors
+ * are then likely to follow from that failure, so they are not reported. */
+let _touched = false;
+
+// What `_recover` returns to when the code checked from here on fails.
+typedef Checkpoint = {
+  let scopes: I32;
+  let loops: I32;
+  let broken: Bool;
+  let touched: Bool;
+};
+
+/* What is known of a function before its body is checked: its name, where it and its parameters
+ * are, their types and its result type, and the function it is written in, or -1. Checking its
+ * body adds the outer locals it captures, in first-use order, with the local each one is in the
+ * body, and the globals it reads and functions it calls, by index. */
+typedef Signature = {
+  let name: Bytes;
+  let at: I32;
+  let declared: Array<Param>;
+  let params: Array<Type>;
+  let result: Type;
+  let parent: I32;
+  let captures: Array<Capture>;
+  let copies: Array<Binding>;
+  let reads: Array<I32>;
+  let calls: Array<I32>;
+};
+
+// A top-level binding that is not a function, and whether its initialiser has been checked.
+typedef Pending = {
+  let name: Bytes;
+  let annotation: ?Type;
+  let initialised: Bool;
+};
+
+// The signature of each function by id, @0 being the program's entry, and its checked form.
+let _signatures: Array<Signature> = [{
+  name: "", at: 0, declared: [], params: [], result: Type.Null, parent: -1, captures: [],
+  copies: [], reads: [], calls: [],
+}];
+let _functions: Array<HirFunction> = [];
+// Every top-level binding that is not a function, in source order.
+let _pending: Array<Pending> = [];
+// The id of the function whose body is being checked, or -1 at the top level.
+let _currentFunction = -1;
+// By local id, the local it was declared as: itself, or for a capture, the local it copies.
+let _origins: Array<I32> = [];
+// By the id of the local each was declared as, whether locals are captured, and assigned.
+let _captured: Array<Bool> = [];
+let _assigned: Array<Bool> = [];
+
+let _index = fn(items: Array<I32>, wanted: I32): I32 {
+  let i = 0;
+  while ((i < items.len()) && (items[i] != wanted)) { i++; }
+  (i < items.len()) ? i : -1
+};
+
+let _addOnce = fn(items: Array<I32>, item: I32): Void {
+  if (_index(items, item) < 0) { items.push(item); }
+};
+
+// Returns the index in `_pending` of the top-level binding `name`, or -1.
+let _globalId = fn(name: Bytes): I32 {
+  let i = 0;
+  while ((i < _pending.len()) && (_pending[i].name != name)) { i++; }
+  (i < _pending.len()) ? i : -1
+};
+
+// Notes that the function being checked, if any, reads global `name`.
+let _reads = fn(name: Bytes): Void {
+  if (_currentFunction >= 0) { _addOnce(_signatures[_currentFunction].reads, _globalId(name)); }
+};
+
+// Reports `diagnostic`, unless the statement being checked used a binding that failed.
+let _reject = fn(diagnostic: Bytes): Void { if (!_touched) { report(diagnostic); } };
+
+// Notes a use of a binding whose declaration failed, and returns an error to throw that is dropped.
+let _poisonedUse = fn(): Bytes {
+  _touched = true;
+  "uses a binding whose declaration failed"
+};
+
+// Throws an error that is dropped if the declaration of top-level `name` failed.
+let _touch = fn(name: Bytes): Void { if (indexOf(_poisoned, name) >= 0) { throw _poisonedUse(); } };
+
+// Marks where checking returns to if the code that follows fails; that code has used nothing yet.
+let _checkpoint = fn(): Checkpoint {
+  let point: Checkpoint = { scopes: depth(), loops: _loops, broken: _broken, touched: _touched };
+  _touched = false;
+  point
+};
+
+// Reports `error` from the code checked since `point`, unless it is dropped, and returns there.
+let _recover = fn(error: Bytes, point: Checkpoint): Void {
+  _reject(error);
+  restore(point.scopes);
+  _loops = point.loops;
+  _broken = point.broken;
+};
+
+// Poisons `binding`: a global by its name, a local by its id.
+let _poison = fn(binding: Binding): Void {
+  if (binding.global) { _poisoned.push(binding.name); } else { _poisonedLocals.push(binding.id); }
+};
+
+/* Poisons the name a failed `let` declares. A local one is declared as a poisoned stand-in, so
+ * that a use finds it rather than a binding it would have hidden, unless the name is already
+ * declared in its block. */
+let _poisonDeclared = fn(stmt: Stmt): Void {
+  match (stmt) {
+    Let(at, _, _, _, name, _, _) => {
+      if (topLevel()) {
+        _poisoned.push(name);
+      } else if (!inScope(name)) {
+        _poison(declare(name, Type.Null, false, at));
+      }
+    },
+    _ => null,
+  };
+};
+
+/* Records the signature of function `name`, whose parameters and result must all have types.
+ * An error in its result type is reported at `resultAt`. */
+let _signature = fn(
+  name: Bytes,
+  fnAt: I32,
+  params: Array<Param>,
+  result: ?TypeExpr,
+  resultAt: I32
+): I32 {
+  let types: Array<Type> = [];
+  let i = 0;
+
+  while (i < params.len()) {
+    let ty = params[i].ty;
+
+    if (ty == null) {
+      throw errorAt(params[i].at, "E0403", "parameter " + params[i].name + " of " + name
+        + " needs a type");
+    }
+    types.push(resolveAt(ty, params[i].at));
+    i++;
+  }
+  if (result == null) { throw errorAt(fnAt, "E0403", "the result of " + name + " needs a type"); }
+  let id = _signatures.len();
+  let resolved = resolveAt(result, resultAt);
+  _signatures.push({
+    name: name, at: fnAt, declared: params, params: types, result: resolved,
+    parent: _currentFunction, captures: [], copies: [], reads: [], calls: [],
+  });
+  _functions.push({
+    id: id, name: name, params: [], captures: [], result: resolved, statements: [], tail: null,
+  });
+  id
+};
+
+let _flag = fn(flags: Array<Bool>, id: I32): Bool { (id < flags.len()) && flags[id] };
+
+let _mark = fn(flags: Array<Bool>, id: I32): Void {
+  while (flags.len() <= id) { flags.push(false); }
+  flags[id] = true;
+};
+
+let _origin = fn(binding: Binding): Void {
+  while (_origins.len() <= binding.id) { _origins.push(-1); }
+  _origins[binding.id] = binding.origin;
+};
+
+/* Returns the local of `function` that stands for `binding`. A local of an outer function is
+ * captured by every function from that one inwards, each copying it from the one outside it. */
+let _capture = fn(at: I32, binding: Binding, function: I32): Binding {
+  if (binding.global || (binding.owner == function)) { return binding; }
+  let source = _capture(at, binding, _signatures[function].parent);
+  let signature = _signatures[function];
+  let c = 0;
+  while ((c < signature.copies.len()) && (signature.copies[c].origin != binding.origin)) { c++; }
+  if (c < signature.copies.len()) { return signature.copies[c]; }
+  let copy = capture(binding, function);
+  signature.captures.push({
+    id: copy.id, name: copy.name, ty: copy.ty, source: HirExpr.Local(at, source.id, source.ty),
+  });
+  signature.copies.push(copy);
+  _origin(copy);
+  _mark(_captured, binding.origin);
+  copy
+};
+
+/* Throws E0304 at the top-level call `at` of function `id` if it, or a function it calls, reads
+ * a global whose initialiser has not run yet. */
+let _requireReady = fn(at: I32, id: I32): Void {
+  let seen: Array<I32> = [];
+  let waiting = [id];
+
+  while (waiting.len() > 0) {
+    let called = waiting.pop();
+    if (_index(seen, called) >= 0) { continue; }
+    seen.push(called);
+    let signature = _signatures[called];
+    let i = 0;
+
+    while (i < signature.reads.len()) {
+      let global = _pending[signature.reads[i]];
+
+      if (!global.initialised) {
+        throw errorAt(at, "E0304", "global " + global.name + " is read before it is initialised");
+      }
+      i++;
+    }
+    i = 0;
+
+    while (i < signature.calls.len()) {
+      waiting.push(signature.calls[i]);
+      i++;
+    }
+  }
+};
+
+// Returns a copy at `at` of `value` if it is a literal or a negated one, or null.
+let _constantAt = fn(at: I32, value: ?HirExpr): ?HirExpr {
+  if (value == null) { return null; }
+
+  match (value) {
+    Int(_, number) => HirExpr.Int(at, number),
+    Bool(_, truth) => HirExpr.Bool(at, truth),
+    Bytes(_, text) => HirExpr.Bytes(at, text),
+    Unary(_, op, operand) => {
+      let inner = match (op) { Neg => _constantAt(at, operand), _ => null };
+      if (inner == null) { return null; }
+      HirExpr.Unary(at, HirOp.Neg, inner)
+    },
+    _ => null,
+  }
+};
+
+// Reads a binding; a global `const` holding a constant is read as the constant, as in jelloc.
+let _read = fn(at: I32, binding: Binding): HirExpr {
+  if (binding.function >= 0) { return HirExpr.FunctionValue(at, binding.function, [], binding.ty); }
+  let captured = _capture(at, binding, _currentFunction);
+  if (!captured.global) { return HirExpr.Local(at, captured.id, captured.ty); }
+  _reads(binding.name);
+  let constant = binding.id < _constants.len() ? _constants[binding.id] : null;
+  _constantAt(at, constant) ?? HirExpr.Global(at, binding.id, binding.ty)
+};
+
+let _set = fn(at: I32, binding: Binding, value: HirExpr): HirExpr {
+  if (binding.global) { return HirExpr.SetGlobal(at, binding.id, value); }
+  let captured = _capture(at, binding, _currentFunction);
+  _mark(_assigned, captured.origin);
+  HirExpr.Assign(at, captured.id, value)
+};
+
+let _name = fn(at: I32, name: Bytes): Binding {
+  let found = lookup(name);
+
+  if (found == null) {
+    let id = _globalId(name);
+
+    // A function may read a global declared after it, if the global's type is written down.
+    if ((id >= 0) && (_currentFunction >= 0)) {
+      let annotation = _pending[id].annotation;
+
+      if (annotation == null) {
+        throw errorAt(at, "E0304", name + " is read by " + _signatures[_currentFunction].name
+          + " before " + name + "'s initialiser is checked; annotate " + name);
+      }
+      _touch(name);
+      _reads(name);
+      return {
+        name: name, id: id, ty: annotation, mutable: true, global: true, function: -1,
+        owner: -1, origin: id, at: at,
+      };
+    }
+    _touch(name);
+    throw errorAt(at, "E0300", "unknown name: " + name);
+  }
+
+  if (found.global) {
+    _touch(name);
+  } else if (_index(_poisonedLocals, found.id) >= 0) {
+    throw _poisonedUse();
+  }
+  found
+};
+
+// Returns the binding that an assignment or a step changes, which must be mutable.
+let _target = fn(target: Expr): Binding { match (target) {
+  Name(at, name) => {
+    let binding = _name(at, name);
+
+    if (binding.function >= 0) {
+      throw errorAt(at, "E0303", "cannot assign to function: " + name);
+    }
+
+    if (!binding.mutable) {
+      let what = binding.global ? "global: " : "local: ";
+      throw errorAt(at, "E0303", "cannot assign to immutable " + what + name);
+    }
+    binding
+  },
+  Index(_, object, _) => {
+    let base = _expr(object);
+    let immutable = "Bytes values are immutable; build bytes in a buffer from Bytes.new";
+    if (sameType(typeOf(base), Type.Bytes)) { throw errorAt(exprAt(object), "E0412", immutable); }
+    throw errorAt(exprAt(object), "E0807", "cannot index " + typeName(typeOf(base)));
+  },
+  _ => { throw _notYet(exprAt(target), "assignment target"); },
+} };
+
+let _require = fn(at: I32, actual: Type, wanted: Type, message: Bytes): Void {
+  if (!sameType(actual, wanted)) { throw errorAt(at, "E0500", message + typeName(actual)); }
+};
+
+/* Checks a value that the function being checked returns, as its tail or with `return`. A value
+ * of the wrong type is reported, and checking goes on. */
+let _resultValue = fn(value: Expr): HirExpr {
+  let wanted = _signatures[_currentFunction].result;
+  let checked = _expect(value, wanted);
+
+  if (!sameType(typeOf(checked), wanted)) {
+    let returns = sameType(wanted, Type.Null) ? "no value" : typeName(wanted);
+    let wrong = errorAt(exprAt(value), "E0400", "the function returns " + returns
+      + ", but this value is " + typeName(typeOf(checked)));
+    _reject(noted(wrong, _signatures[_currentFunction].at, "the function is declared here"));
+  }
+  checked
+};
+
+let _binary = fn(at: I32, op: Bytes, left: HirExpr, right: HirExpr): HirExpr {
+  let a = typeOf(left);
+  let b = typeOf(right);
+  let undefined = "operator " + op + " is not defined for " + typeName(a) + " and " + typeName(b);
+  let bytes = sameType(a, Type.Bytes) && sameType(b, Type.Bytes);
+
+  if (bytes && (op == "+")) { return HirExpr.Binary(at, HirOp.BytesConcat, left, right); }
+
+  if (bytes && (op != "==") && (op != "!=")) {
+    throw errorAt(at, "E0500", "Bytes support only +, == and !=");
+  }
+  let numbers = sameType(a, Type.I32) && sameType(b, Type.I32);
+
+  if ((op == "+") || (op == "-") || (op == "*") || (op == "/") || (op == "%")) {
+    if (!numbers) { throw errorAt(at, "E0500", undefined); }
+    let kind = (op == "+") ? HirOp.Add : (op == "-") ? HirOp.Sub : (op == "*")
+      ? HirOp.Mul : (op == "/") ? HirOp.Div : HirOp.Rem;
+    return HirExpr.Binary(at, kind, left, right);
+  }
+
+  if ((op == "<") || (op == ">") || (op == "<=") || (op == ">=")) {
+    if (!numbers) { throw errorAt(at, "E0500", undefined); }
+    let kind = ((op == "<") || (op == ">=")) ? HirOp.Lt : HirOp.Gt;
+    let comparison = HirExpr.Binary(at, kind, left, right);
+    return ((op == "<=") || (op == ">=")) ? HirExpr.Unary(at, HirOp.Not, comparison) : comparison;
+  }
+
+  if ((op == "==") || (op == "!=")) {
+    // A bare Null has no value to compare. On the right, jelloc reads it as a Null<T> instead.
+    if (sameType(a, Type.Null)) {
+      throw errorAt(at, "E0500", "cannot compare " + typeName(a) + " with " + typeName(b));
+    }
+    if (sameType(b, Type.Null)) { throw _notYet(atOf(right), "null"); }
+    if (!sameType(a, b)) { throw errorAt(at, "E0500", undefined); }
+    let equal = HirExpr.Binary(at, bytes ? HirOp.BytesEq : HirOp.Eq, left, right);
+    return (op == "!=") ? HirExpr.Unary(at, HirOp.Not, equal) : equal;
+  }
+
+  if ((op == "&&") || (op == "||")) {
+    if (!sameType(a, Type.Bool) || !sameType(b, Type.Bool)) {
+      throw errorAt(at, "E0500", "&& and || require Bool operands");
+    }
+    return HirExpr.Binary(at, (op == "&&") ? HirOp.And : HirOp.Or, left, right);
+  }
+  throw _notYet(at, "operator " + op);
+};
+
+let _assignment = fn(at: I32, op: Bytes, target: Expr, value: Expr): HirExpr {
+  let binding = _target(target);
+  let checked = _expect(value, binding.ty);
+  let fits = sameType(typeOf(checked), binding.ty);
+
+  if (!fits) {
+    let assigned = ", but the value assigned is " + typeName(typeOf(checked));
+    let wrong = errorAt(exprAt(value), "E0400", binding.name + " is " + typeName(binding.ty)
+      + assigned);
+    _reject(noted(wrong, binding.at, binding.name + " is declared here"));
+  }
+  // A compound assignment whose value is wrong is not checked as an operation too.
+  if ((op == "=") || !fits) { return _set(at, binding, checked); }
+  _set(at, binding, _binary(at, op.slice(0, 1), _read(at, binding), checked))
+};
+
+// `x++` becomes `x = x + 1`; as a postfix value it is then `(x = x + 1) - 1`, the old value.
+let _step = fn(at: I32, op: Bytes, prefix: Bool, target: Expr): HirExpr {
+  let binding = _target(target);
+
+  if (!sameType(binding.ty, Type.I32)) {
+    let message = "increment and decrement require an integer variable: ";
+    throw errorAt(at, "E0500", message + binding.name);
+  }
+  let one = HirExpr.Int(at, 1);
+  let step = (op == "++") ? HirOp.Add : HirOp.Sub;
+  let changed = _set(at, binding, HirExpr.Binary(at, step, _read(at, binding), one));
+  if (prefix) { return changed; }
+  HirExpr.Binary(at, (op == "++") ? HirOp.Sub : HirOp.Add, changed, one)
+};
+
+// Checks a built-in Bytes method call after reporting an unbound named receiver specially.
+let _method = fn(at: I32, receiver: Expr, name: Bytes, args: Array<Expr>): HirExpr {
+  match (receiver) {
+    Name(receiverAt, receiverName) => {
+      if (lookup(receiverName) == null) {
+        throw errorAt(receiverAt, "E0300", "unknown name " + receiverName + " in " + receiverName
+          + "." + name + "; import a module as " + receiverName + " to call its exports");
+      }
+    },
+    _ => null,
+  };
+  let checkedReceiver = _expr(receiver);
+  let ty = typeOf(checkedReceiver);
+
+  if (!sameType(ty, Type.Bytes)) {
+    throw errorAt(at, "E0800", "unknown method " + name + " of " + typeName(ty));
+  }
+  let expected = (name == "len") ? 0 : (name == "get") ? 1 : (name == "slice") ? 2 : -1;
+
+  if (expected < 0) {
+    throw errorAt(at, "E0800", "unknown method " + name + " of Bytes");
+  }
+
+  if (args.len() != expected) {
+    let plural = (expected == 1) ? "" : "s";
+    throw errorAt(at, "E0600", "Bytes." + name + " takes " + intText(expected) + " argument"
+      + plural);
+  }
+  let checked = [checkedReceiver];
+  let i = 0;
+
+  while (i < args.len()) {
+    let value = _expr(args[i]);
+    let what = (name == "get") ? "byte index must be " : (i == 0) ? "slice start must be "
+      : "slice length must be ";
+
+    if (!sameType(typeOf(value), Type.I32)) {
+      throw errorAt(exprAt(args[i]), "E0400", what + typeName(Type.I32));
+    }
+    checked.push(value);
+    i++;
+  }
+  let op = (name == "len") ? HirOp.BytesLen : (name == "get") ? HirOp.BytesGet : HirOp.BytesSlice;
+  HirExpr.Builtin(at, op, -1, checked, (name == "get") ? Type.I32
+    : (name == "len") ? Type.I32 : Type.Bytes)
+};
+
+let _member = fn(at: I32, object: Expr, name: Bytes): HirExpr {
+  match (object) {
+    Bytes(literalAt, value) => {
+      if (name == "code") {
+        let point = codePoint(value);
+
+        if (point < 0) {
+          throw errorAt(literalAt, "E0008", "'.code' requires one Unicode character");
+        }
+        return HirExpr.Int(at, point);
+      }
+    },
+    _ => null,
+  };
+  _expr(object);
+  throw errorAt(at, "E0800", "unknown member: " + name)
+};
+
+/* Checks the statements of `block`, which the caller has given a scope. A statement that fails
+ * is reported and checking goes on after it. A failed `throw` below the top level, a failed
+ * `return` in a function, and a failed last statement with no tail after it in a block that
+ * `givesValue` each stand for one that ends every path, so that the block is not also reported
+ * as falling through or giving no value. */
+let _statements = fn(block: Block, givesValue: Bool): Array<HirStmt> {
+  let statements: Array<HirStmt> = [];
+  let i = 0;
+
+  while (i < block.statements.len()) {
+    let stmt = block.statements[i];
+    if (ends(statements)) { throw errorAt(stmtAt(stmt), "E0701", "unreachable statement"); }
+    let point = _checkpoint();
+
+    try {
+      statements.push(_stmt(stmt));
+    } catch (e) {
+      _recover(e as Bytes, point);
+      _poisonDeclared(stmt);
+
+      let last = givesValue && (i == block.statements.len() - 1) && (block.tail == null);
+
+      let leaves = match (stmt) {
+        Throw(_, _) => !topLevel(),
+        Return(_, _) => (_currentFunction >= 0) || last,
+        _ => last,
+      };
+      statements.push(leaves ? HirStmt.Return(stmtAt(stmt), null) : HirStmt.Block([]));
+    }
+    _touched = point.touched;
+    i++;
+  }
+  statements
+};
+
+/* Checks the condition of an `if`, a `?:` or a `while` (`what`), which must be a Bool. One that
+ * is not is reported, and checking goes on. */
+let _condition = fn(what: Bytes, condition: Expr): HirExpr {
+  let checked = _expr(condition);
+
+  if (!sameType(typeOf(checked), Type.Bool)) {
+    _reject(errorAt(exprAt(condition), "E0400", what + " condition must be Bool, not "
+      + typeName(typeOf(checked))));
+  }
+  checked
+};
+
+/* Checks a block whose value is used, in a scope of its own. When its statements end every path,
+ * its tail never runs, so the tail is checked and dropped, along with any `break` in it, and the
+ * block takes the type `expected` from its context, or Null. A tail that fails is reported, and
+ * the block is then taken to end every path. Without a type from its context, its type is not
+ * known, so errors in the code that uses it are not reported. */
+let _block = fn(block: Block, expected: ?Type): HirExpr {
+  enter();
+  let statements = _statements(block, true);
+  let point = _checkpoint();
+  let tail: ?HirExpr = null;
+
+  try {
+    tail = block.tail == null ? null : _expect(block.tail, expected);
+  } catch (e) {
+    _recover(e as Bytes, point);
+    statements.push(HirStmt.Return(block.at, null));
+    if (expected == null) { _touched = true; }
+  }
+  _touched = point.touched || _touched;
+  leave();
+
+  if (ends(statements)) {
+    _broken = point.broken;
+    return HirExpr.Block(block.at, statements, null, expected ?? Type.Null);
+  }
+
+  if (tail == null) {
+    throw errorAt(block.at, "E0410", "value block requires a trailing expression");
+  }
+  HirExpr.Block(block.at, statements, tail, typeOf(tail))
+};
+
+/* Checks a block whose value is thrown away, in a scope of its own. A tail after statements that
+ * end every path never runs, so it is checked and dropped, along with any `break` in it. A tail
+ * that fails is reported like a statement, and what it used is the block's. */
+let _effects = fn(block: Block): Array<HirStmt> {
+  enter();
+  let statements = _statements(block, false);
+  let point = _checkpoint();
+
+  try {
+    if (block.tail != null) {
+      let checked = _discarded(block.tail);
+      if (ends(statements)) { _broken = point.broken; } else { statements.push(checked); }
+    }
+  } catch (e) {
+    _recover(e as Bytes, point);
+  }
+  _touched = point.touched || _touched;
+  leave();
+  statements
+};
+
+/* Whether `expr`, a function body's tail or an `else` in one, is written without a value, so that
+ * jelloc reads it as a statement: a block without a tail, or an `if` whose `then` has none and
+ * whose `else`, if it has one, is written without a value too. */
+let _endsInStatement = fn(expr: Expr): Bool { match (expr) {
+  BlockExpr(_, block) => block.tail == null,
+  If(_, _, then, otherwise) => (then.tail == null)
+    && ((otherwise == null) || _endsInStatement(otherwise)),
+  _ => false,
+} };
+
+// Whether `value` is a block that gives no value, because every path through it ends first.
+let _noValue = fn(value: HirExpr): Bool { match (value) {
+  Block(_, _, tail, _) => tail == null,
+  If(_, _, yes, no, _) => _noValue(yes) && _noValue(no),
+  _ => false,
+} };
+
+// Gives `value`, if it is a block that gives no value, the type `ty` of the branches it joins.
+let _retype = fn(value: HirExpr, ty: Type): HirExpr { match (value) {
+  Block(at, statements, tail, _) => tail == null ? HirExpr.Block(at, statements, null, ty) : value,
+  _ => value,
+} };
+
+/* Joins the branches of an `if` or a `?:` at `at`. A block that gives no value takes the other
+ * branch's type, and both take `expected`, or Null, when neither gives one. Otherwise the two must
+ * have the same type, or the error is at `otherwiseAt`. A Null branch joins to a Null<T>, which
+ * jelloc allows and JellyBaby does not support yet. */
+let _join = fn(
+  at: I32,
+  condition: HirExpr,
+  yes: HirExpr,
+  no: HirExpr,
+  otherwiseAt: I32,
+  expected: ?Type
+): HirExpr {
+  let yesEnds = _noValue(yes);
+  let noEnds = _noValue(no);
+  let ty = !yesEnds ? typeOf(yes) : !noEnds ? typeOf(no) : expected ?? Type.Null;
+
+  if (!yesEnds && !noEnds && !sameType(typeOf(yes), typeOf(no))) {
+    let nulls = sameType(typeOf(yes), Type.Null) || sameType(typeOf(no), Type.Null);
+    if (nulls) { throw _notYet(at, "null"); }
+    throw errorAt(otherwiseAt, "E0400", "if branches must have the same type, not "
+      + typeName(typeOf(yes)) + " and " + typeName(typeOf(no)));
+  }
+  HirExpr.If(at, condition, _retype(yes, ty), _retype(no, ty), ty)
+};
+
+let _branchValueAt = fn(expr: Expr): I32 { match (expr) {
+  BlockExpr(at, block) => block.tail == null ? at : exprAt(block.tail),
+  _ => exprAt(expr),
+} };
+
+// Checks `expr` where its context needs a value of type `expected`, which only a block uses.
+let _expect = fn(expr: Expr, expected: ?Type): HirExpr { match (expr) {
+  BlockExpr(_, block) => _block(block, expected),
+  If(at, condition, then, otherwise) => {
+    if (otherwise == null) {
+      throw errorAt(at, "E0410", "an if used as a value needs an else branch");
+    }
+    _join(at, _condition("if", condition), _block(then, expected), _expect(otherwise, expected),
+      _branchValueAt(otherwise), expected)
+  },
+  Conditional(at, condition, then, otherwise) => _join(at, _condition("if", condition),
+    _expect(then, expected), _expect(otherwise, expected), exprAt(otherwise), expected),
+  _ => _expr(expr),
+} };
+
+let _ifStatement = fn(at: I32, condition: Expr, then: Block, otherwise: ?Expr): HirStmt {
+  let checkedCondition = _condition("if", condition);
+  let yes = _effects(then);
+  let no: ?Array<HirStmt> = null;
+
+  if (otherwise != null) {
+    no = match (otherwise) { BlockExpr(_, block) => _effects(block), _ => [_discarded(otherwise)] };
+  }
+  HirStmt.If(at, checkedCondition, yes, no)
+};
+
+// A value thrown away: a block becomes a block statement and a step needs no old value.
+let _discarded = fn(value: Expr): HirStmt { match (value) {
+  BlockExpr(_, block) => HirStmt.Block(_effects(block)),
+  Step(at, op, _, target) => HirStmt.Expression(_step(at, op, true, target)),
+  If(at, condition, then, otherwise) => _ifStatement(at, condition, then, otherwise),
+  _ => HirStmt.Expression(_expr(value)),
+} };
+
+let _expr = fn(expr: Expr): HirExpr { match (expr) {
+  Int(at, digits) => HirExpr.Int(at, _literal(at, digits, false)),
+  Bytes(at, value) => HirExpr.Bytes(at, value),
+  Bool(at, value) => HirExpr.Bool(at, value),
+  Name(at, name) => _read(at, _name(at, name)),
+  Unary(at, op, operand) => {
+    let digits = match (operand) { Int(_, digits) => (op == "-") ? digits : "", _ => "" };
+    if (digits != "") { return HirExpr.Int(at, _literal(at, digits, true)); }
+    let checked = _expr(operand);
+    let negate = op == "-";
+    let what = negate ? "negation requires a number operand" : "operator ! requires a Bool operand";
+    _require(at, typeOf(checked), negate ? Type.I32 : Type.Bool, what + ", not ");
+    HirExpr.Unary(at, negate ? HirOp.Neg : HirOp.Not, checked)
+  },
+  Binary(at, op, left, right) => {
+    let logical = (op == "&&") || (op == "||") ? Type.Bool : null;
+    _binary(at, op, _expect(left, logical), _expect(right, logical))
+  },
+  Assign(at, op, target, value) => _assignment(at, op, target, value),
+  Step(at, op, prefix, target) => _step(at, op, prefix, target),
+  BlockExpr(_, _), If(_, _, _, _), Conditional(_, _, _, _) => _expect(expr, null),
+  Null(at) => { throw _notYet(at, "null"); },
+  Function(at, params, result, body) => {
+    let id = _signature("fn", at, params, result, at);
+    _functionBody(at, id, params, body);
+    let signature = _signatures[id];
+    let captures: Array<HirExpr> = [];
+    let i = 0;
+
+    while (i < signature.captures.len()) {
+      captures.push(signature.captures[i].source);
+      i++;
+    }
+    HirExpr.FunctionValue(at, id, captures, Type.Function(signature.params, signature.result))
+  },
+  Coalesce(at, _, _) => { throw _notYet(at, "conditional"); },
+  Cast(at, _, _) => { throw _notYet(at, "cast"); },
+  // A top-level function called by name is called directly; any other function value indirectly.
+  Call(at, callee, args) => {
+    match (callee) {
+      Member(_, receiver, name) => { return _method(at, receiver, name, args); },
+      _ => null,
+    };
+
+    let binding: ?Binding = match (callee) {
+      Name(nameAt, name) => _name(nameAt, name), _ => null,
+    };
+    let direct = (binding != null) && (binding.function >= 0);
+    let target: ?HirExpr = direct ? null : _expr(callee);
+    let ty = direct ? binding.ty : typeOf(target);
+
+    let params = match (ty) {
+      Function(types, _) => types,
+      _ => { throw errorAt(exprAt(callee), "E0601", "call target is not a function"); },
+    };
+    let result = match (ty) { Function(_, result) => result, _ => Type.Null };
+    let wrong = direct ? "wrong argument " : "wrong indirect call argument ";
+    let named = direct ? " for " + binding.name : "";
+    if (args.len() != params.len()) { throw errorAt(at, "E0600", wrong + "count" + named); }
+    let checked: Array<HirExpr> = [];
+    let i = 0;
+
+    while (i < args.len()) {
+      let value = _expect(args[i], params[i]);
+
+      if (!sameType(typeOf(value), params[i])) {
+        let mismatch = errorAt(exprAt(args[i]), "E0400", wrong + "type" + named
+          + ": the parameter is " + typeName(params[i]) + ", but this argument is "
+          + typeName(typeOf(value)));
+
+        if (direct) {
+          let declared = _signatures[binding.function].declared[i].at;
+          mismatch = noted(mismatch, declared, "the parameter is declared here");
+        }
+        _reject(mismatch);
+      }
+      checked.push(value);
+      i++;
+    }
+    if (!direct) { return HirExpr.CallIndirect(at, target, checked, result); }
+    let id = binding.function;
+    if (_currentFunction >= 0) { _addOnce(_signatures[_currentFunction].calls, id); }
+    if (_currentFunction < 0) { _requireReady(at, id); }
+    HirExpr.Call(at, id, checked, result)
+  },
+  Member(at, object, name) => _member(at, object, name),
+  Index(_, object, index) => {
+    let base = _expr(object);
+
+    if (!sameType(typeOf(_expr(index)), Type.I32)) {
+      throw errorAt(exprAt(index), "E0400", "index must be I32");
+    }
+    let indexable = sameType(typeOf(base), Type.Bytes);
+    if (indexable) { throw errorAt(exprAt(object), "", "not in JellyBaby: indexing Bytes"); }
+    throw errorAt(exprAt(object), "E0807", "cannot index " + typeName(typeOf(base)));
+  },
+  Match(at, _, _) => { throw _notYet(at, "match"); },
+  Try(at, _, _, _) => { throw _notYet(at, "try"); },
+  ArrayLit(at, _) => { throw _notYet(at, "array literal"); },
+  RecordLit(at, _) => { throw _notYet(at, "record literal"); },
+} };
+
+let _let = fn(
+  at: I32,
+  isConst: Bool,
+  nameAt: I32,
+  name: Bytes,
+  annotation: ?Type,
+  value: Expr
+): HirStmt {
+  let checked = _expect(value, annotation);
+  let ty = annotation ?? typeOf(checked);
+  /* A value whose type is not known, because it used something that failed, still declares its
+   * name, poisoned, as an error would follow from any use of it. */
+  let unknown = (annotation == null) && sameType(ty, Type.Null);
+
+  if (unknown && !_touched) {
+    let hint = "; annotate it as Null<T>";
+    throw errorAt(nameAt, "E0403", "cannot infer the type of " + name + hint);
+  }
+
+  if (topLevel()) { fresh(name, at); }
+
+  // A value of the wrong type is reported, and the binding still takes its annotated type.
+  if (sameType(typeOf(checked), Type.Null) && !sameType(ty, Type.Null)) {
+    _reject(errorAt(exprAt(value), "E0408", "only Null<T> can hold null, not " + typeName(ty)));
+  } else if (!sameType(ty, typeOf(checked))) {
+    let actual = ", but its value is " + typeName(typeOf(checked));
+    _reject(errorAt(exprAt(value), "E0400", name + " is annotated " + typeName(ty) + actual));
+  }
+  let binding = declare(name, ty, !isConst, at);
+  if (unknown) { _poison(binding); }
+
+  if (binding.global) {
+    _constants.push(isConst ? checked : null);
+    _pending[_globalId(name)].initialised = true;
+    return HirStmt.Global(at, binding.id, name, checked);
+  }
+  _origin(binding);
+  HirStmt.Let(at, binding.id, name, isConst, checked)
+};
+
+/* Checks the body of function `id`, declared at `fnAt`, with its parameters as locals. A body
+ * that falls through ends in its tail, or in null when the function returns no value. */
+let _body = fn(fnAt: I32, id: I32, params: Array<Param>, body: Block): HirFunction {
+  let signature = _signatures[id];
+  enter();
+  let checkedParams: Array<HirParam> = [];
+  let i = 0;
+
+  while (i < params.len()) {
+    let binding = declare(params[i].name, signature.params[i], false, params[i].at);
+    _origin(binding);
+    checkedParams.push({ id: binding.id, name: binding.name, ty: binding.ty });
+    i++;
+  }
+  let statements = _statements(body, true);
+  let last = body.tail;
+  let tail: ?HirExpr = null;
+
+  if ((last != null) && _endsInStatement(last)) {
+    let statement = _discarded(last);
+    let isIf = match (last) { If(_, _, _, _) => true, _ => false };
+
+    // A tail after a statement that ends every path is checked, but never runs.
+    if (!ends(statements)) {
+      if (isIf && !endsPath(statement)) {
+        throw _notYet(exprAt(last), "an if statement ending a function");
+      }
+      statements.push(statement);
+    }
+  } else if (last != null) {
+    tail = _resultValue(last);
+  }
+  let isVoid = sameType(signature.result, Type.Null);
+  if ((tail == null) && isVoid && !ends(statements)) { tail = HirExpr.Null(fnAt); }
+
+  if ((tail == null) && !ends(statements)) {
+    throw errorAt(fnAt, "E0400", "function can fall through without a value of type "
+      + typeName(signature.result));
+  }
+  leave();
+  {
+    id: id, name: signature.name, params: checkedParams, captures: signature.captures,
+    result: signature.result, statements: statements, tail: tail,
+  }
+};
+
+/* Checks the body of function `id` where it is written, as `_body` describes. A body that fails
+ * is reported, and checking goes on after the function. */
+let _functionBody = fn(fnAt: I32, id: I32, params: Array<Param>, body: Block): Void {
+  let outerFunction = _currentFunction;
+  let point = _checkpoint();
+  _currentFunction = id;
+  setFunction(id);
+  // A loop around the function does not enclose its body, so its body cannot leave it.
+  _loops = 0;
+
+  try {
+    _functions[id - 1] = _body(fnAt, id, params, body);
+  } catch (e) {
+    _recover(e as Bytes, point);
+  }
+  _touched = point.touched;
+  _currentFunction = outerFunction;
+  setFunction(outerFunction);
+  _loops = point.loops;
+};
+
+let _stmt = fn(stmt: Stmt): HirStmt { match (stmt) {
+  Let(at, isConst, _, nameAt, name, annotation, value) => {
+    if (topLevel()) {
+      match (value) {
+        Function(fnAt, params, _, body) => {
+          _functionBody(fnAt, _name(at, name).function, params, body);
+          return HirStmt.Block([]);
+        },
+        _ => null,
+      };
+    }
+    // A duplicate local is reported before the annotation and value; a duplicate global after.
+    if (!topLevel()) { fresh(name, at); }
+    _let(at, isConst, nameAt, name, annotation == null ? null : resolve(annotation), value)
+  },
+  Expression(_, value) => _discarded(value),
+  While(at, condition, body) => {
+    let checkedCondition = _condition("while", condition);
+    let outer = _broken;
+    _broken = false;
+    _loops++;
+    let checkedBody = _effects(body);
+    _loops--;
+    let breaks = _broken;
+    _broken = outer;
+    HirStmt.While(at, checkedCondition, checkedBody, breaks)
+  },
+  Break(at) => {
+    if (_loops == 0) { throw errorAt(at, "E0307", "break outside loop"); }
+    _broken = true;
+    HirStmt.Break(at)
+  },
+  Continue(at) => {
+    if (_loops == 0) { throw errorAt(at, "E0307", "continue outside loop"); }
+    HirStmt.Continue(at)
+  },
+  Return(at, value) => {
+    if (_currentFunction < 0) { throw errorAt(at, "E0307", "return outside a function"); }
+
+    let result = _signatures[_currentFunction].result;
+
+    if ((value == null) && !sameType(result, Type.Null)) {
+      throw errorAt(at, "E0400", "return needs a value of type " + typeName(result));
+    }
+    HirStmt.Return(at, value == null ? null : _resultValue(value))
+  },
+  Throw(at, _) => { throw _notYet(at, "throw"); },
+  Record(at, _, _, _) => { throw _notYet(at, "typedef"); },
+  Enum(at, _, _, _) => { throw _notYet(at, "enum"); },
+  Import(at, _, _, _) => { throw _notYet(at, "import"); },
+  Load(at, _, _) => { throw _notYet(at, "load"); },
+} };
+
+// Checks a whole program, whose value is its tail, or null if it has none.
+export let check = fn(program: Program): HirProgram {
+  let i = 0;
+
+  /* Every top-level function's signature is known before any body is checked. One that is wrong
+   * is the only error reported, since every use of the function would follow from it. */
+  while (i < program.block.statements.len()) {
+    match (program.block.statements[i]) {
+      Let(at, _, _, _, name, annotation, value) => match (value) {
+        Function(fnAt, params, result, _) => {
+          let id = _signature(name, fnAt, params, result, at);
+          let signature = _signatures[id];
+          let ty = Type.Function(signature.params, signature.result);
+          declareFunction(name, id, ty, at);
+          let annotated = annotation == null ? ty : resolve(annotation);
+
+          if (!sameType(annotated, ty)) {
+            let actual = ", but its value is " + typeName(ty);
+            report(errorAt(fnAt, "E0400", name + " is annotated " + typeName(annotated) + actual));
+          }
+        },
+        _ => {
+          let annotated = annotation == null ? null : resolve(annotation);
+          _pending.push({ name: name, annotation: annotated, initialised: false });
+        },
+      },
+      _ => null,
+    };
+    i++;
+  }
+  let statements = _statements(program.block, false);
+  let tail = HirExpr.Null(0);
+
+  try {
+    if (program.block.tail != null) { tail = _expr(program.block.tail); }
+  } catch (e) {
+    _reject(e as Bytes);
+  }
+  // A local lives in a cell when it is both captured and assigned, wherever it is.
+  let cells: Array<Bool> = [];
+  i = 0;
+
+  while (i < _origins.len()) {
+    let origin = _origins[i];
+    cells.push((origin >= 0) && _flag(_captured, origin) && _flag(_assigned, origin));
+    i++;
+  }
+  { functions: _functions, statements: statements, tail: tail, cells: cells }
+};

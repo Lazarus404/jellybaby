@@ -1,0 +1,15 @@
+enum Expr {
+  Int(at: I32, value: I32);
+  Name(at: I32, name: Bytes);
+  Neg(at: I32, operand: Expr);
+  Add(at: I32, left: Expr, right: Expr);
+}
+let exprAt = fn(expr: Expr): I32 { match (expr) {
+  Int(at, _), Name(at, _), Neg(at, _), Add(at, _, _) => at,
+} };
+let leaves = fn(expr: Expr): I32 { match (expr) {
+  Neg(_, inner), Add(_, inner, _) => 1 + leaves(inner),
+  _ => 1,
+} };
+let sample = Expr.Add(3, Expr.Neg(4, Expr.Int(5, 1)), Expr.Name(9, "x"));
+exprAt(sample) * 100 + exprAt(Expr.Name(7, "y")) * 10 + leaves(sample)

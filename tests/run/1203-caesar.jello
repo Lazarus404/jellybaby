@@ -1,0 +1,11 @@
+let alphabet = "abcdefghijklmnopqrstuvwxyz";
+let s = "attack at dawn";
+let out = "";
+let i = 0;
+
+while (i < s.len()) {
+  let c = s.get(i);
+  out += c == " ".code ? " " : alphabet.slice((c - "a".code + 3) % 26, 1);
+  i++;
+}
+out

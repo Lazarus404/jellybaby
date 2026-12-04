@@ -1,0 +1,21 @@
+// The primes below 50, counted with a sieve.
+let sieve = fn(limit: I32): I32 {
+  let composite: Array<Bool> = [];
+  while (composite.len() < limit) { composite.push(false); }
+  let count = 0;
+  let n = 2;
+
+  while (n < limit) {
+    if (!composite[n]) {
+      count++;
+      let multiple = n * n;
+      while (multiple < limit) {
+        composite[multiple] = true;
+        multiple += n;
+      }
+    }
+    n++;
+  }
+  count
+};
+sieve(50)

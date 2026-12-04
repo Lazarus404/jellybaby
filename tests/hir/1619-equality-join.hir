@@ -1,0 +1,89 @@
+program
+  fn @1 named(%0 op: bytes, %1 holds: bool) -> bool
+    tail
+      not.bool: bool
+        block: bool
+          const %2 left: bytes
+            local %0: bytes
+          const %3 right: ?bytes
+            if: ?bytes
+              condition
+                local %1: bool
+              then
+                present: ?bytes
+                  bytes "!=": bytes
+              else
+                present: ?bytes
+                  bytes "==": bytes
+          and: bool
+            is_present: bool
+              local %3: ?bytes
+            bytes.eq: bool
+              local %2: bytes
+              unwrap.known: bytes
+                local %3: ?bytes
+  fn @2 either(%4 n: i32, %5 small: bool) -> bool
+    tail
+      block: bool
+        const %6 left: i32
+          local %4: i32
+        const %7 right: ?i32
+          if: ?i32
+            condition
+              local %5: bool
+            then
+              block: ?i32
+                present: ?i32
+                  i32 1: i32
+            else
+              block: ?i32
+                present: ?i32
+                  i32 2: i32
+        and: bool
+          is_present: bool
+            local %7: ?i32
+          eq.i32: bool
+            local %6: i32
+            unwrap.known: i32
+              local %7: ?i32
+  fn @3 block(%8 text: bytes) -> bool
+    tail
+      block: bool
+        const %9 left: bytes
+          local %8: bytes
+        const %10 right: ?bytes
+          block: ?bytes
+            present: ?bytes
+              bytes "a": bytes
+        and: bool
+          is_present: bool
+            local %10: ?bytes
+          bytes.eq: bool
+            local %9: bytes
+            unwrap.known: bytes
+              local %10: ?bytes
+  fn @4 left(%11 text: bytes, %12 holds: bool) -> bool
+    tail
+      bytes.eq: bool
+        if: bytes
+          condition
+            local %12: bool
+          then
+            bytes "a": bytes
+          else
+            bytes "b": bytes
+        local %11: bytes
+  and: bool
+    and: bool
+      and: bool
+        call @1: bool
+          bytes "!=": bytes
+          bool false: bool
+        call @2: bool
+          i32 1: i32
+          bool true: bool
+      call @3: bool
+        bytes "a": bytes
+    call @4: bool
+      bytes "a": bytes
+      bool true: bool

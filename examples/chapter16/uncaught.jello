@@ -1,0 +1,5 @@
+let positive = fn(n: I32): I32 {
+  if (n < 0) { throw "negative"; }
+  n
+};
+positive(-3)

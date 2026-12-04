@@ -1,0 +1,9 @@
+// Bindings: a let can change, a const cannot.
+let answer = 42;
+let greeting = "hello";
+let ready = true;
+const limit = 10;
+let total = answer + limit;   // a comment can follow code
+/* A block comment
+   can span lines. */
+`${greeting}, ${total}, ${ready}`

@@ -1,0 +1,6 @@
+// error: 3:9: function can fall through without a value of type I32 [E0400]
+
+let f = fn(x: Bool): I32 {
+  if (x) { return 1; }
+};
+f(true)

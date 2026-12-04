@@ -1,0 +1,54 @@
+package calc;
+
+/** @file Builds the tree of a calculation, in which `*`, `/` and `%` bind tighter than `+`, `-`. */
+
+import type { Token } from calc.Lexer;
+
+export enum Expr {
+  Number(value: I32);
+  Binary(op: I32, left: Expr, right: Expr);
+}
+
+let _tokens: Array<Token> = [];
+let _next = 0;
+
+// Returns the operator of the next token, or 0 if there is none or it is a number.
+let _peek = fn(): I32 { (_next < _tokens.len()) ? _tokens[_next].op : 0 };
+
+// Parses a number, or a sum in parentheses.
+let _primary = fn(): Expr {
+  let token = _tokens[_next];
+  _next++;
+  if (token.op == 0) { return Expr.Number(token.value); }
+  let inner = _sum();
+  _next++;
+  inner
+};
+
+let _product = fn(): Expr {
+  let left = _primary();
+
+  while ((_peek() == "*".code) || (_peek() == "/".code) || (_peek() == "%".code)) {
+    let op = _peek();
+    _next++;
+    left = Expr.Binary(op, left, _primary());
+  }
+  left
+};
+
+let _sum = fn(): Expr {
+  let left = _product();
+
+  while ((_peek() == "+".code) || (_peek() == "-".code)) {
+    let op = _peek();
+    _next++;
+    left = Expr.Binary(op, left, _product());
+  }
+  left
+};
+
+export let parse = fn(tokens: Array<Token>): Expr {
+  _tokens = tokens;
+  _next = 0;
+  _sum()
+};

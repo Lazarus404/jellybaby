@@ -1,0 +1,2 @@
+// error: 2:22: a typedef is declared only at the top level of a module, not in a function [E0110]
+let f = fn(): Void { typedef P = { let x: I32; }; let p: P = { x: 1 }; };

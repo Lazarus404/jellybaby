@@ -1,0 +1,13 @@
+let shared = fn(): I32 {
+  let count = 0;
+
+  let next = fn(): I32 {
+    count++;
+    count
+  };
+  let current = fn(): I32 { count };
+  next();
+  next();
+  current()
+};
+shared()

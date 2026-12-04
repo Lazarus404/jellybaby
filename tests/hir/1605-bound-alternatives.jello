@@ -1,0 +1,4 @@
+enum Expr { Int(at: I32, value: I32); Name(at: I32, name: Bytes); Neg(at: I32, operand: Expr); }
+let exprAt = fn(expr: Expr): I32 { match (expr) { Int(at, _), Name(at, _), Neg(at, _) => at, } };
+let inner = fn(expr: Expr): I32 { match (expr) { Neg(_, operand) => 1, Int(at, _), Name(at, _) => at, } };
+exprAt(Expr.Int(3, 1)) + inner(Expr.Name(2, "x"))

@@ -1,0 +1,5 @@
+// error: 4:1: global k is read before it is initialised [E0304]
+let read = fn(): I32 { k };
+let through = fn(): I32 { read() };
+through();
+let k: I32 = 1;

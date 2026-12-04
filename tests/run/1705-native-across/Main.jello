@@ -1,0 +1,3 @@
+import { say } from io.Out;
+
+say("through a native bound in another module\n");

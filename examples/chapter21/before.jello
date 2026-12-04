@@ -1,0 +1,57 @@
+let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+// Returns the words of `text`, which spaces separate.
+let words = fn(text: Bytes): Array<Bytes> {
+  let found: Array<Bytes> = [];
+  let start = 0;
+  let i = 0;
+
+  while (i <= text.len()) {
+    if ((i == text.len()) || (text.get(i) == " ".code)) {
+      if (i > start) { found.push(text.slice(start, i - start)); }
+      start = i + 1;
+    }
+    i++;
+  }
+  found
+};
+
+// Returns the longest of `items`, the first if several are as long.
+let longest = fn(items: Array<Bytes>): Bytes {
+  let best = "";
+  let i = 0;
+
+  while (i < items.len()) {
+    if (items[i].len() > best.len()) { best = items[i]; }
+    i++;
+  }
+  best
+};
+
+// Returns `word` with its lower-case letters made capitals.
+let upper = fn(word: Bytes): Bytes {
+  let out = "";
+  let i = 0;
+
+  while (i < word.len()) {
+    let c = word.get(i);
+    let lower = (c >= "a".code) && (c <= "z".code);
+    out += lower ? alphabet.slice(c - "a".code, 1) : word.slice(i, 1);
+    i++;
+  }
+  out
+};
+
+// Returns `text` in a frame of stars.
+let frame = fn(text: Bytes): Bytes {
+  let edge = "****";
+  let i = 0;
+
+  while (i < text.len()) {
+    edge += "*";
+    i++;
+  }
+  edge + "\n* " + text + " *\n" + edge + "\n"
+};
+
+frame(upper(longest(words("a compiler that compiles itself"))))

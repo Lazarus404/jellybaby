@@ -1,0 +1,38 @@
+import { readText } from std.io.File;
+import { split, replaceAll } from std.core.Bytes;
+
+typedef Count = { let word: Bytes; let n: I32; };
+
+let path = List.head(System.args);
+let text = readText(path).replaceAll("\n", " ");
+let words = text.split(" ");
+
+let counts: Array<Count> = [];
+let total = 0;
+let i = 0;
+while (i < words.len()) {
+  let word = words[i];
+  i++;
+  if (word == "") { continue; }
+  total++;
+  let j = 0;
+  let found = false;
+  while (j < counts.len()) {
+    if (counts[j].word == word) {
+      counts[j].n++;
+      found = true;
+      break;
+    }
+    j++;
+  }
+  if (!found) { counts.push({ word: word, n: 1 }); }
+}
+
+let lines: Array<Bytes> = [];
+let k = 0;
+while (k < counts.len()) {
+  lines.push(counts[k].word + " " + Std.string(counts[k].n));
+  k++;
+}
+lines.push(`${total} words, ${counts.len()} distinct`);
+lines.join("\n")

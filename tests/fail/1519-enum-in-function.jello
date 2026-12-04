@@ -1,0 +1,3 @@
+// error: 2:21: an enum is declared only at the top level of a module, not in a function [E0110]
+let f = fn(): I32 { enum E { A; } 0 };
+f()

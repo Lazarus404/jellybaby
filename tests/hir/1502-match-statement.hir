@@ -1,0 +1,53 @@
+program
+  global g0 s: Shape
+    enum.new Circle: Shape
+      i32 5: i32
+  global g1 n: i32
+    i32 0: i32
+  block
+    const %0 match: Shape
+      global g0: Shape
+    const %1 match.tag: i32
+      enum.tag: i32
+        local %0: Shape
+    if
+      condition
+        eq.i32: bool
+          local %1: i32
+          i32 0: i32
+      then
+        const %2 w: i32
+          enum.field Rect.0: i32
+            local %0: Shape
+        expression
+          global.set g1: i32
+            local %2: i32
+      else
+        if
+          condition
+            eq.i32: bool
+              local %1: i32
+              i32 1: i32
+          then
+            const %3 r: i32
+              enum.field Circle.0: i32
+                local %0: Shape
+            block
+              const %4 match: i32
+                local %3: i32
+              if
+                condition
+                  eq.i32: bool
+                    local %4: i32
+                    i32 5: i32
+                then
+                  expression
+                    global.set g1: i32
+                      i32 50: i32
+                else
+                  expression
+                    null: null
+          else
+            expression
+              null: null
+  global g1: i32

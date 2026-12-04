@@ -1,0 +1,6 @@
+// error: 5:9: native count can only be called; natives are not values yet [E0602]
+load { args_count } from std;
+
+let count: () -> I32 = args_count;
+let f = count;
+f()

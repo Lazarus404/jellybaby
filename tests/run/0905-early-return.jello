@@ -1,0 +1,9 @@
+let first = fn(n: I32): I32 {
+  let value = n;
+
+  while (true) {
+    if (value > 3) { return value; }
+    value++;
+  }
+};
+first(0)

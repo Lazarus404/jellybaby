@@ -1,0 +1,4 @@
+typedef P = { let f: (I32) -> I32; let x: I32; };
+let twice = fn(x: I32): I32 { x * 2 };
+let p: P = { f: twice, x: 21 };
+p.f(p.x)

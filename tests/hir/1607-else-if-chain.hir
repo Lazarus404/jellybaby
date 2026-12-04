@@ -1,0 +1,48 @@
+program
+  fn @1 f(%0 n: i32) -> i32
+    let %1 c: i32
+      if: i32
+        condition
+          lt.s.i32: bool
+            local %0: i32
+            i32 2: i32
+        then
+          block: i32
+            i32 100: i32
+        else
+          if: i32
+            condition
+              lt.s.i32: bool
+                local %0: i32
+                i32 4: i32
+            then
+              block: i32
+                return
+                  i32 5: i32
+            else
+              block: i32
+                i32 400: i32
+    let %2 d: i32
+      if: i32
+        condition
+          lt.s.i32: bool
+            local %0: i32
+            i32 2: i32
+        then
+          i32 1: i32
+        else
+          if: i32
+            condition
+              lt.s.i32: bool
+                local %0: i32
+                i32 4: i32
+            then
+              i32 2: i32
+            else
+              i32 3: i32
+    tail
+      add.wrap: i32
+        local %1: i32
+        local %2: i32
+  call @1: i32
+    i32 3: i32

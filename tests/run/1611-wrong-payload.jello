@@ -1,0 +1,6 @@
+let read = fn(): Bytes {
+  let message = "none";
+  try { throw 5; } catch (e) { message = e as Bytes; }
+  message
+};
+read()

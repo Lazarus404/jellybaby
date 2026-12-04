@@ -1,0 +1,39 @@
+import { run } from std.io.Command;
+import { makeDirs, readText, writeText } from std.io.File;
+import { dirname, filesUnder } from std.io.Path;
+import { indexOf, replace } from std.core.Bytes;
+
+let failed = false;
+
+let say = fn(text: Bytes): Void { writeText("/dev/stdout", text + "\n"); };
+
+let check = fn(ok: Bool, name: Bytes): Void {
+  say((ok ? "ok   " : "FAIL ") + name);
+  if (!ok) { failed = true; }
+};
+
+// The bootstrap of chapter 20's compiler reaches a fixed point, and stage 2 passes the corpus.
+let (status, out, err) = run(["jelloc", "run", "scripts/Bootstrap.jello", "20"], []);
+say(out + err);
+check(status == 0, "bootstrap");
+
+/* A copy of the compiler whose Emit swaps the operands of MOD_I32. Stage 1 is built by jelloc, so
+ * it works, but every stage it builds computes `%` backwards, and the bootstrap must notice. */
+let bug = "Binary(at, op, dst, left, right) => _line(at, _op(op), dst, left, right, 0),";
+let swapped = "Binary(at, op, dst, left, right) => (_op(op) == \"MOD_I32\")"
+  + " ? _line(at, \"MOD_I32\", dst, right, left, 0) : _line(at, _op(op), dst, left, right, 0),";
+
+for (file in filesUnder("src/chapter20", ".jello")) {
+  let copy = "build/broken/" + file.slice(14, file.len() - 14);
+  makeDirs(dirname(copy));
+  writeText(copy, readText(file).replace(bug, swapped));
+}
+let emitter = readText("build/broken/backend/jello/Emit.jello");
+check(emitter.indexOf("right, left") >= 0, "broken copy made");
+let (broken, brokenOut, brokenErr) = run(["jelloc", "run", "scripts/Bootstrap.jello", "20",
+  "--source", "build/broken"], []);
+say(brokenOut + brokenErr);
+check((broken != 0) && (brokenOut.indexOf("FAIL") >= 0), "broken bootstrap fails");
+
+if (failed) { System.exit(1); }
+say("all checks ok");

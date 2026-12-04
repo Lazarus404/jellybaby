@@ -1,0 +1,49 @@
+program
+  global g0 xs: array<i32>
+    array.literal: array<i32>
+      i32 1: i32
+      i32 2: i32
+  global g1 empty: array<bytes>
+    array.literal: array<bytes>
+  global g2 nested: array<array<i32>>
+    array.literal: array<array<i32>>
+      array.literal: array<i32>
+      array.literal: array<i32>
+        i32 5: i32
+  expression
+    array.set: i32
+      global g0: array<i32>
+      i32 0: i32
+      i32 3: i32
+  expression
+    array.push: i32
+      global g1: array<bytes>
+      bytes "a": bytes
+  expression
+    array.push: i32
+      array.get: array<i32>
+        global g2: array<array<i32>>
+        i32 0: i32
+      i32 6: i32
+  add.wrap: i32
+    add.wrap: i32
+      add.wrap: i32
+        add.wrap: i32
+          add.wrap: i32
+            array.len: i32
+              global g0: array<i32>
+            array.push: i32
+              global g0: array<i32>
+              i32 4: i32
+          array.pop: i32
+            global g0: array<i32>
+        array.get: i32
+          global g0: array<i32>
+          i32 1: i32
+      array.len: i32
+        global g1: array<bytes>
+    array.get: i32
+      array.get: array<i32>
+        global g2: array<array<i32>>
+        i32 1: i32
+      i32 0: i32

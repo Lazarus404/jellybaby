@@ -1,0 +1,12 @@
+let risky = fn(n: I32): I32 {
+  if (n > 1) { throw "big"; }
+  n
+};
+let safe = fn(n: I32): Bytes {
+  let message = "ok";
+  try { risky(n); } catch (e) { message = e as Bytes; }
+  try { throw 1; } catch { message = message + "!"; }
+  message
+};
+let value = fn(n: I32): I32 { try { risky(n) } catch (e) { -1 } };
+safe(3)

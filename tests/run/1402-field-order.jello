@@ -1,0 +1,5 @@
+typedef P = { let a: I32; let b: I32; let c: I32; };
+let state = 0;
+let t = fn(n: I32): I32 { state = state * 10 + n; n };
+let p: P = { c: t(3), a: t(1), b: t(2) };
+state * 1000 + p.a * 100 + p.b * 10 + p.c

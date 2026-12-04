@@ -1,0 +1,3 @@
+package m;
+
+export let a: I32 = "a";

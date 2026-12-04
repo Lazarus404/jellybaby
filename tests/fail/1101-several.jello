@@ -1,0 +1,4 @@
+// error: 2:1: unknown name: first [E0300]
+first;
+let x: I32 = false;
+continue;

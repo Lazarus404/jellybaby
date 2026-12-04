@@ -1,0 +1,3 @@
+let read = fn(): I32 { k };
+read();
+let k: I32 = 3;

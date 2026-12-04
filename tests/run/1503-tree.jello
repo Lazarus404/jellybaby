@@ -1,0 +1,3 @@
+enum Tree { Leaf(value: I32); Node(left: Tree, right: Tree); }
+let sum = fn(tree: Tree): I32 { match (tree) { Leaf(value) => value, Node(left, right) => sum(left) + sum(right), } };
+sum(Tree.Node(Tree.Leaf(2), Tree.Node(Tree.Leaf(3), Tree.Leaf(4))))

@@ -1,0 +1,2 @@
+let make = fn(s: Bytes): () -> Bytes { fn(): Bytes { s + "!" } };
+make("hi")()

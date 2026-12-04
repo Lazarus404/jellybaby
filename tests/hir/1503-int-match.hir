@@ -1,0 +1,26 @@
+program
+  global g0 code: i32
+    i32 120: i32
+  block: i32
+    const %0 match: i32
+      global g0: i32
+    if: i32
+      condition
+        eq.i32: bool
+          local %0: i32
+          i32 120: i32
+      then
+        block: i32
+          i32 1: i32
+      else
+        if: i32
+          condition
+            eq.i32: bool
+              local %0: i32
+              i32 121: i32
+          then
+            block: i32
+              i32 2: i32
+          else
+            block: i32
+              i32 3: i32

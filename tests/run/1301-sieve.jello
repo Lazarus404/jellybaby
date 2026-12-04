@@ -1,0 +1,20 @@
+let limit = 100;
+let composite: Array<Bool> = [];
+let primes: Array<I32> = [];
+
+while (composite.len() <= limit) { composite.push(false); }
+let n = 2;
+
+while (n <= limit) {
+  if (!composite[n]) {
+    primes.push(n);
+    let multiple = n * n;
+
+    while (multiple <= limit) {
+      composite[multiple] = true;
+      multiple += n;
+    }
+  }
+  n++;
+}
+primes.len() * 1000 + primes[primes.len() - 1]

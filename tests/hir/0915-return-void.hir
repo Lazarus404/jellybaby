@@ -1,0 +1,30 @@
+program
+  fn @1 count(%0 n: i32) -> null
+    let %1 i: i32
+      i32 0: i32
+    while
+      condition
+        bool true: bool
+      body
+        if
+          condition
+            eq.i32: bool
+              local %1: i32
+              local %0: i32
+          then
+            return
+              null: null
+        expression
+          assign %1: i32
+            add.wrap: i32
+              local %1: i32
+              i32 1: i32
+  fn @2 stop() -> null
+    return
+      null: null
+  expression
+    call @1: null
+      i32 3: i32
+  expression
+    call @2: null
+  null: null

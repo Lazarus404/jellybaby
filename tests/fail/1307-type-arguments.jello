@@ -1,0 +1,2 @@
+// error: 2:9: Array takes 1 type argument, not 2 [E0402]
+let xs: Array<I32, Bool> = [];

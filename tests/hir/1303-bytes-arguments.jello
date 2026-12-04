@@ -1,0 +1,3 @@
+let f = fn(s: Bytes): I32 { s.get({ return 1; }) };
+let g = fn(s: Bytes): Bytes { s.slice(if (s == "") { return "x"; } else { return "y"; }, 1) };
+f("ab") + g("cd").len()

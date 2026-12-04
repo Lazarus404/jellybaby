@@ -1,0 +1,2 @@
+// error: 2:1: unknown member: x [E0800]
+1.x

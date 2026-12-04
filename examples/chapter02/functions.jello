@@ -1,0 +1,10 @@
+let square = fn(n: I32): I32 { n * n };
+let apply = fn(f: (I32) -> I32, x: I32): I32 { f(x) };
+let makeCounter = fn(): () -> I32 {
+  let count = 0;
+  fn(): I32 { count += 1; count }
+};
+let next = makeCounter();
+next();
+next();
+`${square(7)} ${apply(square, 5)} ${next()}`

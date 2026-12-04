@@ -1,0 +1,4 @@
+typedef Item = { let name: Bytes; let count: I32; let price: I32; };
+let item: Item = { name: "apples", count: 2, price: 3 };
+item.count += 4;
+item.count * item.price

@@ -1,0 +1,5 @@
+let named = fn(op: Bytes, holds: Bool): Bool { op != (holds ? "!=" : "==") };
+let either = fn(n: I32, small: Bool): Bool { n == if (small) { 1 } else { 2 } };
+let block = fn(text: Bytes): Bool { text == { "a" } };
+let left = fn(text: Bytes, holds: Bool): Bool { (holds ? "a" : "b") == text };
+named("!=", false) && either(1, true) && block("a") && left("a", true)

@@ -1,0 +1,90 @@
+import { run } from std.io.Command;
+import { makeDirs, readText, writeText } from std.io.File;
+import { indexOf, indexOfFrom } from std.core.Bytes;
+import { getEnv } from std.io.Env;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : "examples/chapter18";
+// The jlo_tool to assemble with, which JLO_TOOL overrides.
+let jloTool = getEnv("JLO_TOOL") == "" ? "jlo_tool" : getEnv("JLO_TOOL");
+let failed = false;
+
+let say = fn(text: Bytes): Void { writeText("/dev/stdout", text + "\n"); };
+
+let check = fn(ok: Bool, name: Bytes): Void {
+  say((ok ? "ok   " : "FAIL ") + name);
+  if (!ok) { failed = true; }
+};
+
+/* Compiles `file` with chapter `chapter`'s compiler and `flags`, into build/check-CHAPTER.jlo, and
+ * returns the module's text, or the error. */
+let compile = fn(chapter: Bytes, file: Bytes, flags: Array<Bytes>): Bytes {
+  let text = "build/check-" + chapter + ".jlo.txt";
+  let command = ["jello", "build/jb" + chapter + ".jlo", file, "--out", text];
+  for (flag in flags) { command.push(flag); }
+  let (compiled, _, err) = run(command, []);
+  if (compiled != 0) { return err; }
+  let (assembled, _, asmErr) = run([jloTool, "asm", text, "-o", "build/check-" + chapter + ".jlo"],
+    []);
+  assembled == 0 ? readText(text) : asmErr
+};
+
+// Returns the register counts of the functions in module text `text`, such as `1 7`.
+let registers = fn(text: Bytes): Bytes {
+  let counts = "";
+  let at = text.indexOf(" nregs=");
+
+  while (at >= 0) {
+    let end = at + 7;
+    while ((text.get(end) >= "0".code) && (text.get(end) <= "9".code)) { end++; }
+    counts += (counts == "" ? "" : " ") + text.slice(at + 7, end - at - 7);
+    at = text.indexOfFrom(" nregs=", end);
+  }
+  counts
+};
+
+// Returns what `module` prints, and how long 200 runs of it take.
+let timed = fn(module: Bytes): Tuple<Bytes, Bytes> {
+  let (_, out, _) = run([jloTool, "run", "--print", module], []);
+  let (_, times, _) = run([jloTool, "run", module, "--repeat", "200"], []);
+  let at = times.indexOf("ELAPSED_MS ");
+  (out, at < 0 ? "?" : times.slice(at + 11, times.len() - at - 12) + " ms")
+};
+
+makeDirs("build");
+
+for (chapter in ["17", "18"]) {
+  let main = "src/chapter" + chapter + "/Main.jello";
+  let (built, _, buildErr) = run(["jelloc", main, "--out", "build/jb" + chapter + ".jlo"], []);
+
+  if (built != 0) {
+    writeText("/dev/stderr", buildErr);
+    System.exit(1);
+  }
+}
+
+// Each demo, as allocated, and its registers and times before allocation and after.
+for (name in ["counts", "fib", "sieve"]) {
+  let file = dir + "/" + name + ".jello";
+  let (_, allocated, _) = run(["jello", "build/jb18.jlo", file, "--jlo"], []);
+  say("== " + name + " --jlo\n" + allocated);
+  let before = registers(compile("17", file, []));
+  let after = registers(compile("18", file, []));
+  let (naive, naiveTime) = timed("build/check-17.jlo");
+  let (out, time) = timed("build/check-18.jlo");
+  run(["jelloc", file, "--out", "build/check-jelloc.jlo"], []);
+  let (theirs, _) = timed("build/check-jelloc.jlo");
+  say(name + ": registers " + before + " -> " + after + ", 200 runs " + naiveTime + " -> " + time);
+  check((out == naive) && (out == theirs), name + " prints " + out.slice(0, out.len() - 1));
+}
+
+// With no registers to spare, every value but the parameter of fib is spilled, and it still works.
+let spilled = compile("18", dir + "/fib.jello", ["--max-regs", "0"]);
+let (out, _) = timed("build/check-18.jlo");
+let fits = registers(spilled) == "3 5";
+check((out == "6765\n") && fits && (spilled.indexOf("SPILL_POP") >= 0), "fib at --max-regs 0");
+
+let (corpus, corpusOut, err) = run(["jelloc", "run", "scripts/Corpus.jello", "18", "--compiler",
+  "build/jb18.jlo"], []);
+writeText("/dev/stdout", corpusOut + err);
+if ((corpus != 0) || failed) { System.exit(1); }
+say("all checks ok");

@@ -1,0 +1,21 @@
+enum Op { Neg; Not; }
+
+let quiet = fn(): Void { };
+
+let f = fn(op: Op, m: ?I32, c: Bool): I32 {
+  let x = c ? m : { quiet() };
+  let y = if (c) { quiet() } else { m };
+  let z = if (c) { m } else { quiet(); null };
+  let a = match (op) { Neg => 1, _ => m };
+  let b = try { 1 } catch (e) { m };
+  let d = match (op) { Neg => m, _ => { quiet() } };
+  let g = try { m } catch (e) { quiet() };
+  try {
+    throw 1;
+  } catch (e) {
+    let h = match (op) { Neg => e, _ => { quiet() } };
+    let k = try { e } catch (n) { quiet() };
+    (x ?? 0) + (y ?? 0) + (z ?? 0) + (a ?? 0) + (b ?? 0) + (d ?? 0) + (g ?? 0)
+  }
+};
+f(Op.Neg, 2, true)

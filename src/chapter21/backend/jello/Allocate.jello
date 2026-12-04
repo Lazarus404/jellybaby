@@ -1,0 +1,474 @@
+package backend.jello;
+
+/** @file Gives each virtual register a physical one: live intervals, linear scan and spilling. */
+
+import type { Type } from frontend.semantics.Types;
+import { sameType } from frontend.semantics.Types;
+import type { Block, End, Function, Insn, Program } from ir.Model;
+import { endAt, insnAt } from ir.Model;
+import { errorAt } from frontend.syntax.Source;
+
+let _function: Function = {
+  name: "", nparams: 0, captures: 0, regs: [], blocks: [], order: [], regions: [],
+  result: Type.Null,
+};
+
+/* How `_rename` sees an instruction: it reads registers through `_use` and writes one through
+ * `_def`, which note them in `_read`, once each, and `_written` and give each its physical
+ * register in `_map`. */
+let _map: Array<I32> = [];
+let _read: Array<I32> = [];
+let _written = -1;
+
+let _use = fn(reg: I32): I32 {
+  if (_find(_read, reg) < 0) { _read.push(reg); }
+  _map[reg]
+};
+
+let _def = fn(reg: I32): I32 {
+  _written = reg;
+  _map[reg]
+};
+
+/* By register: the first register of its window, or -1. A window is allocated as one, over the
+ * span of all its registers, and its first register holds its length. Parameters, captures and
+ * payloads are windows of one, so that, like every window, they are never spilled. */
+let _leader: Array<I32> = [];
+let _size: Array<I32> = [];
+
+// Reads the window of `count` registers from `first`, notes it, and returns where it starts.
+let _window = fn(first: I32, count: I32): I32 {
+  let i = 0;
+
+  while (i < count) {
+    _use(first + i);
+    _leader[first + i] = first;
+    _size[first] = count;
+    i++;
+  }
+  (count == 0) ? 0 : _map[first]
+};
+
+// Returns `insn` with its registers renamed, noting what it reads and writes on the way.
+let _rename = fn(insn: Insn): Insn { match (insn) {
+  Const(at, dst, ty, value) => Insn.Const(at, _def(dst), ty, value),
+  ConstBytes(at, dst, text) => Insn.ConstBytes(at, _def(dst), text),
+  Move(at, dst, src) => Insn.Move(at, _def(dst), _use(src)),
+  Unary(at, op, dst, src) => Insn.Unary(at, op, _def(dst), _use(src)),
+  Binary(at, op, dst, left, right) => Insn.Binary(at, op, _def(dst), _use(left), _use(right)),
+  GlobalGet(at, dst, id) => Insn.GlobalGet(at, _def(dst), id),
+  GlobalSet(at, id, src) => Insn.GlobalSet(at, id, _use(src)),
+  Call(at, dst, id, first, n) => Insn.Call(at, _def(dst), id, _window(first, n), n),
+  CallNative(at, dst, id, first, n) => Insn.CallNative(at, _def(dst), id, _window(first, n), n),
+  FunctionConst(at, dst, function, first, count) =>
+    Insn.FunctionConst(at, _def(dst), function, _window(first, count), count),
+  CallIndirect(at, dst, callee, first, count) =>
+    Insn.CallIndirect(at, _def(dst), _use(callee), _window(first, count), count),
+  Box(at, dst, src) => Insn.Box(at, _def(dst), _use(src)),
+  Unbox(at, dst, src) => Insn.Unbox(at, _def(dst), _use(src)),
+  ArrayNew(at, dst, length) => Insn.ArrayNew(at, _def(dst), _use(length)),
+  ArrayGet(at, dst, array, index) => Insn.ArrayGet(at, _def(dst), _use(array), _use(index)),
+  ArraySet(at, array, index, value) => Insn.ArraySet(at, _use(array), _use(index), _use(value)),
+  ArrayResize(at, array, length) => Insn.ArrayResize(at, _use(array), _use(length)),
+  Slice(at, dst, source, first) => Insn.Slice(at, _def(dst), _use(source), _window(first, 2)),
+  StructNew(at, dst) => Insn.StructNew(at, _def(dst)),
+  EnumNew(at, dst, tag, first, n) => Insn.EnumNew(at, _def(dst), tag, _window(first, n), n),
+  StructGet(at, dst, record, field) => Insn.StructGet(at, _def(dst), _use(record), field),
+  StructSet(at, record, field, value) => Insn.StructSet(at, _use(record), field, _use(value)),
+  NullCheck(at, reg) => Insn.NullCheck(at, _use(reg)),
+  SpillPush(_, _, _), SpillPop(_, _, _) => insn,
+} };
+
+let _renameEnd = fn(end: End): End { match (end) {
+  Jump(_, _) => end,
+  Branch(at, condition, then, otherwise) => End.Branch(at, _use(condition), then, otherwise),
+  Return(at, value) => End.Return(at, _use(value)),
+  Throw(at, value) => End.Throw(at, _use(value)),
+} };
+
+/* Notes in `_read` and `_written` the registers that instruction `j` of `block` reads and writes,
+ * or its end's when `j` is past its instructions, and returns where its source is. */
+let _operands = fn(block: Block, j: I32): I32 {
+  _read = [];
+  _written = -1;
+  if (j < block.insns.len()) { return insnAt(_rename(block.insns[j])); }
+  endAt(_renameEnd(_ending(block)))
+};
+
+// Returns the end of `block`, which every block that is placed has.
+let _ending = fn(block: Block): End { block.end ?? End.Jump(0, 0) };
+
+/* Each register's live interval, as its first and last positions. An instruction has two
+ * positions, where it reads and then where it writes, so a result may reuse an operand's register;
+ * a block's end has two as well. */
+let _start: Array<I32> = [];
+let _end: Array<I32> = [];
+// By block, the position of its first instruction.
+let _first: Array<I32> = [];
+// By register, the block that uses it, or -2 once more than one does.
+let _home: Array<I32> = [];
+
+let _filled = fn(count: I32, value: I32): Array<I32> {
+  let items: Array<I32> = [];
+  while (items.len() < count) { items.push(value); }
+  items
+};
+
+let _touch = fn(reg: I32, position: I32, block: I32): Void {
+  if (position < _start[reg]) { _start[reg] = position; }
+  if (position > _end[reg]) { _end[reg] = position; }
+  if (_home[reg] == -1) { _home[reg] = block; } else if (_home[reg] != block) { _home[reg] = -2; }
+};
+
+// Returns the blocks that can run after `block`: its end's targets, and its region's handler.
+let _successors = fn(block: I32): Array<I32> {
+  let next: Array<I32> = match (_ending(_function.blocks[block])) {
+    Jump(_, target) => [target],
+    Branch(_, _, then, otherwise) => [then, otherwise],
+    _ => [],
+  };
+  let region = _function.blocks[block].region;
+  if (region >= 0) { next.push(_function.regions[region].handler); }
+  next
+};
+
+/* Numbers the positions and gives each register the interval from its first use to its last.
+ * Parameters and captures are live from the start, and a payload from its handler's start. */
+let _positions = fn(): Void {
+  _start = _filled(_function.regs.len(), 2147483647);
+  _end = _filled(_function.regs.len(), -1);
+  _home = _filled(_function.regs.len(), -1);
+  _leader = _filled(_function.regs.len(), -1);
+  _size = _filled(_function.regs.len(), 1);
+  _first = _filled(_function.blocks.len(), 0);
+  let r = 0;
+
+  while (r < _function.nparams + _function.captures) {
+    _touch(r, 0, _function.order[0]);
+    _leader[r] = r;
+    r++;
+  }
+  let position = 0;
+  let i = 0;
+
+  while (i < _function.order.len()) {
+    let id = _function.order[i];
+    let block = _function.blocks[id];
+    _first[id] = position;
+    let j = 0;
+
+    while (j <= block.insns.len()) {
+      _operands(block, j);
+      let k = 0;
+
+      while (k < _read.len()) {
+        _touch(_read[k], position, id);
+        k++;
+      }
+      if (_written >= 0) { _touch(_written, position + 1, id); }
+      position += 2;
+      j++;
+    }
+    i++;
+  }
+  r = 0;
+
+  // A payload is written as its handler starts, and is a window of one.
+  while (r < _function.regions.len()) {
+    let region = _function.regions[r];
+    _touch(region.payload, _first[region.handler], region.handler);
+    _leader[region.payload] = region.payload;
+    r++;
+  }
+};
+
+/* Stretches every interval that overlaps a loop over the whole loop, since a value live anywhere
+ * in a loop may be needed again on the next time round. A loop runs from a block that can go back
+ * to one placed no later, such as a handler placed before its try. A register used in one block
+ * only, and written there before it is read, never lives from one time round to the next, so it
+ * keeps its interval. Stretching an interval can make it overlap another loop, so this repeats
+ * until nothing changes. */
+let _loops = fn(): Void {
+  let changed = true;
+
+  while (changed) {
+    changed = false;
+    let i = 0;
+
+    while (i < _function.order.len()) {
+      let id = _function.order[i];
+      let next = _successors(id);
+      let bottom = _first[id] + 2 * _function.blocks[id].insns.len() + 1;
+      let s = 0;
+
+      while (s < next.len()) {
+        let top = _first[next[s]];
+        let r = 0;
+
+        while ((top <= _first[id]) && (r < _start.len())) {
+          let local = (_home[r] >= 0) && (_start[r] % 2 == 1);
+          let overlaps = !local && (_start[r] <= bottom) && (_end[r] >= top);
+
+          if (overlaps && ((_start[r] > top) || (_end[r] < bottom))) {
+            _touch(r, top, -2);
+            _touch(r, bottom, -2);
+            changed = true;
+          }
+          r++;
+        }
+        s++;
+      }
+      i++;
+    }
+  }
+};
+
+/* The result of a scan: each physical register's type, and the last position of the interval
+ * that holds it, or -1; by register, its physical register and its spill slot, each or -1; the
+ * registers spilled, by slot; the intervals given registers, of which those still live are
+ * active; and the first of the two scratch registers of each type spilled. */
+let _types: Array<Type> = [];
+let _until: Array<I32> = [];
+let _phys: Array<I32> = [];
+let _slot: Array<I32> = [];
+let _spilled: Array<I32> = [];
+let _active: Array<I32> = [];
+let _scratch: Array<I32> = [];
+// How many more registers ordinary intervals may add.
+let _cap = 0;
+
+/* Checks whether the physical registers from `phys` fit the window from `reg`: each is past the
+ * end, or free and of the right type. */
+let _fits = fn(phys: I32, reg: I32): Bool {
+  let k = 0;
+
+  while ((k < _size[reg]) && (phys + k < _types.len())) {
+    let busy = _until[phys + k] >= _start[reg];
+    if (busy || !sameType(_types[phys + k], _function.regs[reg + k])) { return false; }
+    k++;
+  }
+  true
+};
+
+/* Gives register `reg`, or the window it starts, the first physical registers that fit, adding new
+ * ones at the end. An ordinary register adds one only while `_cap` allows. Otherwise it takes the
+ * register of the active ordinary interval of its type that ends last, which is spilled, or is
+ * spilled itself if its own interval ends later. */
+let _assign = fn(reg: I32): Void {
+  let phys = 0;
+  while (!_fits(phys, reg)) { phys++; }
+
+  if ((_leader[reg] < 0) && (phys == _types.len()) && (_cap == 0)) {
+    let victim = reg;
+    let index = -1;
+    let live: Array<I32> = [];
+    let i = 0;
+
+    while (i < _active.len()) {
+      let other = _active[i];
+      let spillable = (_leader[other] < 0) && sameType(_function.regs[other], _function.regs[reg]);
+      if (_end[other] >= _start[reg]) { live.push(other); }
+
+      if (spillable && (_end[other] > _end[victim])) {
+        victim = other;
+        index = live.len() - 1;
+      }
+      i++;
+    }
+    _active = live;
+    _slot[victim] = _spilled.len();
+    _spilled.push(victim);
+    if (victim == reg) { return; }
+    phys = _phys[victim];
+    _active[index] = _active[_active.len() - 1];
+    _active.pop();
+  } else if ((_leader[reg] < 0) && (phys == _types.len())) {
+    _cap--;
+  }
+  let k = 0;
+
+  while (k < _size[reg]) {
+    if (phys + k == _types.len()) {
+      _types.push(_function.regs[reg + k]);
+      _until.push(-1);
+    }
+    _phys[reg + k] = phys + k;
+    _until[phys + k] = _end[reg];
+    k++;
+  }
+  _active.push(reg);
+};
+
+// Returns the first of the two scratch registers of type `ty`, or -1 if it has none.
+let _scratchOf = fn(ty: Type): I32 {
+  let s = 0;
+  while ((s < _scratch.len()) && !sameType(_types[_scratch[s]], ty)) { s++; }
+  (s < _scratch.len()) ? _scratch[s] : -1
+};
+
+// Returns the intervals to allocate, each register's or its window's, in order of their starts.
+let _byStart = fn(): Array<I32> {
+  let order: Array<I32> = [];
+  let reg = 0;
+
+  while (reg < _start.len()) {
+    if ((_start[reg] <= _end[reg]) && ((_leader[reg] < 0) || (_leader[reg] == reg))) {
+      let k = order.len();
+      order.push(reg);
+
+      while ((k > 0) && (_start[order[k - 1]] > _start[reg])) {
+        order[k] = order[k - 1];
+        k--;
+      }
+      order[k] = reg;
+    }
+    reg++;
+  }
+  order
+};
+
+/* Allocates the intervals in `order`, at most `cap` new registers being for ordinary ones, then
+ * adds two scratch registers for each type that was spilled. */
+let _scan = fn(order: Array<I32>, cap: I32): Void {
+  _types = [];
+  _until = [];
+  _phys = _filled(_function.regs.len(), -1);
+  _slot = _filled(_function.regs.len(), -1);
+  _spilled = [];
+  _active = [];
+  _scratch = [];
+  _cap = cap;
+  let i = 0;
+
+  while (i < order.len()) {
+    _assign(order[i]);
+    i++;
+  }
+  i = 0;
+
+  while (i < _spilled.len()) {
+    let ty = _function.regs[_spilled[i]];
+
+    if (_scratchOf(ty) < 0) {
+      _scratch.push(_types.len());
+      _types.push(ty);
+      _types.push(ty);
+    }
+    i++;
+  }
+};
+
+// Returns where `reg` is in `regs`, or -1.
+let _find = fn(regs: Array<I32>, reg: I32): I32 {
+  let i = 0;
+  while ((i < regs.len()) && (regs[i] != reg)) { i++; }
+  (i < regs.len()) ? i : -1
+};
+
+/* Maps the spilled registers of an instruction or end at `at`, as `_read` and `_written` hold
+ * them, to scratch registers. Each one read is popped into a scratch register of its type, the
+ * first such into the first, by a pop added to `insns`. The result goes to the first scratch
+ * register of its type, unless it is also read. Returns the result's slot, or -1 if it is not
+ * spilled. */
+let _prepare = fn(at: I32, insns: Array<Insn>): I32 {
+  let taken: Array<I32> = [];
+  let i = 0;
+
+  while (i < _read.len()) {
+    let reg = _read[i];
+
+    if (_slot[reg] >= 0) {
+      let scratch = _scratchOf(_function.regs[reg]);
+      _map[reg] = (_find(taken, scratch) < 0) ? scratch : scratch + 1;
+      insns.push(Insn.SpillPop(at, _map[reg], _slot[reg]));
+      taken.push(scratch);
+    }
+    i++;
+  }
+  if ((_written < 0) || (_slot[_written] < 0)) { return -1; }
+  if (_find(_read, _written) < 0) { _map[_written] = _scratchOf(_function.regs[_written]); }
+  _slot[_written]
+};
+
+/* Rewrites the function in place with physical registers, spill code, and no move of a register
+ * to itself. A spilled register has no physical register of its own, so `_prepare` maps it to a
+ * scratch one for each instruction that uses it. */
+let _rewrite = fn(): Function {
+  _map = _phys;
+  let b = 0;
+
+  while (b < _function.blocks.len()) {
+    let block = _function.blocks[b];
+    let end = block.end;
+    let insns: Array<Insn> = [];
+    let j = 0;
+
+    while (j < block.insns.len()) {
+      let at = _operands(block, j);
+      let slot = _prepare(at, insns);
+      let renamed = _rename(block.insns[j]);
+      let same = match (renamed) { Move(_, dst, src) => dst == src, _ => false };
+      if (!same) { insns.push(renamed); }
+      if (slot >= 0) { insns.push(Insn.SpillPush(at, _map[_written], slot)); }
+      j++;
+    }
+
+    if (end != null) {
+      _prepare(_operands(block, j), insns);
+      block.end = _renameEnd(end);
+    }
+    block.insns = insns;
+    b++;
+  }
+  let i = 0;
+
+  while (i < _function.regions.len()) {
+    _function.regions[i].payload = _phys[_function.regions[i].payload];
+    i++;
+  }
+  _function.regs = _types;
+  _function
+};
+
+/* Allocates `function`, giving at most `cap` new registers to ordinary intervals. A frame of more
+ * than the VM's 256 registers is allocated again with the cap lowered by the excess. */
+export let allocate = fn(function: Function, cap: I32): Function {
+  _function = function;
+  _map = _filled(function.regs.len(), -1);
+  _positions();
+  _loops();
+  let r = 0;
+
+  // Each window's interval spans those of all its registers.
+  while (r < _leader.len()) {
+    if (_leader[r] >= 0) {
+      _touch(_leader[r], _start[r], -2);
+      _touch(_leader[r], _end[r], -2);
+    }
+    r++;
+  }
+  let order = _byStart();
+  let ordinary = cap;
+  _scan(order, ordinary);
+
+  while (_types.len() > 256) {
+    if (ordinary == 0) {
+      let entry = function.blocks[function.order[0]];
+      let at = (entry.insns.len() > 0) ? insnAt(entry.insns[0]) : 0;
+      throw errorAt(at, "", "not supported yet: a function that needs more than 256 registers");
+    }
+    ordinary = (ordinary > _types.len() - 256) ? ordinary - (_types.len() - 256) : 0;
+    _scan(order, ordinary);
+  }
+  _rewrite()
+};
+
+export let allocateProgram = fn(program: Program, cap: I32): Program {
+  let i = 0;
+
+  while (i < program.functions.len()) {
+    program.functions[i] = allocate(program.functions[i], cap);
+    i++;
+  }
+  program
+};

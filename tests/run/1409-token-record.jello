@@ -1,0 +1,11 @@
+typedef Token = {
+  let kind: I32;
+  let text: Bytes;
+  let start: I32;
+  let end: I32;
+};
+let first: Token = { kind: 7, text: "let", start: 12, end: 15 };
+let copied = first;
+let built: Token = { kind: copied.kind + 1, text: copied.text, start: copied.end + 1, end: 20 };
+copied.start = 0;
+first.start * 1000 + built.kind * 100 + built.end - built.start + built.text.len()

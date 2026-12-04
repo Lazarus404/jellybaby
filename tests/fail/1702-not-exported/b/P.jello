@@ -1,0 +1,4 @@
+package b;
+
+let hidden = 1;
+export let shown = 2;

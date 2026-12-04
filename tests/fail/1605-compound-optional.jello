@@ -1,0 +1,6 @@
+// error: 4:3: operator + is not defined for ?I32 and ?I32 [E0500]
+let count = fn(): I32 {
+  let x: ?I32 = 1;
+  x += 1;
+  1
+};

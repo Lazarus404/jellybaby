@@ -1,0 +1,12 @@
+program
+  fn @1 first() -> i32
+    tail
+      i32 1: i32
+  fn @2 second() -> () -> i32
+    tail
+      function @3: () -> i32
+  fn @3 fn() -> i32
+    tail
+      call @1: i32
+  call.indirect: i32
+    call @2: () -> i32

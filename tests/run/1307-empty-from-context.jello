@@ -1,0 +1,9 @@
+let take = fn(xs: Array<I32>): I32 { xs.len() };
+let none = fn(): Array<I32> { [] };
+let pick = fn(full: Bool): Array<I32> { full ? [1, 2] : [] };
+let grid: Array<Array<I32>> = [[], [3]];
+grid.push([]);
+let xs: Array<I32> = [];
+xs.push(1);
+take([]) + none().len() * 10 + pick(true).len() * 100 + pick(false).len() * 1000
+  + grid.len() * 10000 + grid[1][0] * 100000 + xs.len() * 1000000

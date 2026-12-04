@@ -1,0 +1,29 @@
+let ascending = fn(a: I32, b: I32): Bool { a < b };
+let descending = fn(a: I32, b: I32): Bool { a > b };
+
+let order3 = fn(a: I32, b: I32, c: I32, before: (I32, I32) -> Bool): I32 {
+  let first = a;
+  let second = b;
+  let third = c;
+
+  if (!before(first, second)) {
+    let swap = first;
+    first = second;
+    second = swap;
+  }
+
+  if (!before(second, third)) {
+    let swap = second;
+    second = third;
+    third = swap;
+  }
+
+  if (!before(first, second)) {
+    let swap = first;
+    first = second;
+    second = swap;
+  }
+  first * 100 + second * 10 + third
+};
+
+order3(3, 1, 2, ascending) * 1000 + order3(3, 1, 2, descending)

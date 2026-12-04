@@ -1,0 +1,5 @@
+// error: tests/fail/1711-types-only-tail/a/Shapes.jello:6:1: an imported module cannot end with an expression, since only the program's entry module has a result; end it with `;` [E0204]
+import type { Point } from a.Shapes;
+
+let p: Point = { x: 4 };
+p.x

@@ -1,0 +1,32 @@
+program
+  fn @1 f(%0 s: bytes) -> i32
+    tail
+      bytes.get_u8: i32
+        local %0: bytes
+        block: i32
+          return
+            i32 1: i32
+  fn @2 g(%1 s: bytes) -> bytes
+    tail
+      bytes.slice: bytes
+        local %1: bytes
+        if: i32
+          condition
+            bytes.eq: bool
+              local %1: bytes
+              bytes "": bytes
+          then
+            block: i32
+              return
+                bytes "x": bytes
+          else
+            block: i32
+              return
+                bytes "y": bytes
+        i32 1: i32
+  add.wrap: i32
+    call @1: i32
+      bytes "ab": bytes
+    bytes.len: i32
+      call @2: bytes
+        bytes "cd": bytes

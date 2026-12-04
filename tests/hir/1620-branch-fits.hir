@@ -1,0 +1,240 @@
+program
+  fn @1 quiet() -> null
+    tail
+      null: null
+  fn @2 f(%0 op: Op, %1 m: ?i32, %2 c: bool) -> i32
+    let %3 x: ?i32
+      if: ?i32
+        condition
+          local %2: bool
+        then
+          local %1: ?i32
+        else
+          block: ?i32
+            expression
+              block: null
+                call @1: null
+            null: ?i32
+    let %4 y: ?i32
+      if: ?i32
+        condition
+          local %2: bool
+        then
+          block: ?i32
+            expression
+              block: null
+                call @1: null
+            null: ?i32
+        else
+          block: ?i32
+            local %1: ?i32
+    let %5 z: ?i32
+      if: ?i32
+        condition
+          local %2: bool
+        then
+          block: ?i32
+            local %1: ?i32
+        else
+          block: ?i32
+            expression
+              block: null
+                expression
+                  call @1: null
+                null: null
+            null: ?i32
+    let %8 a: ?i32
+      block: ?i32
+        const %6 match: Op
+          local %0: Op
+        const %7 match.tag: i32
+          enum.tag: i32
+            local %6: Op
+        if: ?i32
+          condition
+            eq.i32: bool
+              local %7: i32
+              i32 0: i32
+          then
+            block: ?i32
+              present: ?i32
+                i32 1: i32
+          else
+            block: ?i32
+              local %1: ?i32
+    let %10 b: ?i32
+      try: ?i32
+        body
+          block: ?i32
+            present: ?i32
+              i32 1: i32
+        catch %9 e: Dynamic
+          block: ?i32
+            local %1: ?i32
+    let %13 d: ?i32
+      block: ?i32
+        const %11 match: Op
+          local %0: Op
+        const %12 match.tag: i32
+          enum.tag: i32
+            local %11: Op
+        if: ?i32
+          condition
+            eq.i32: bool
+              local %12: i32
+              i32 0: i32
+          then
+            block: ?i32
+              local %1: ?i32
+          else
+            block: ?i32
+              block: ?i32
+                expression
+                  call @1: null
+                null: ?i32
+    let %15 g: ?i32
+      try: ?i32
+        body
+          block: ?i32
+            local %1: ?i32
+        catch %14 e: Dynamic
+          block: ?i32
+            block: ?i32
+              expression
+                call @1: null
+              null: ?i32
+    tail
+      try: i32
+        body
+          block: i32
+            throw
+              i32 1: i32
+        catch %16 e: Dynamic
+          block: i32
+            let %19 h: dynamic
+              block: dynamic
+                const %17 match: Op
+                  local %0: Op
+                const %18 match.tag: i32
+                  enum.tag: i32
+                    local %17: Op
+                if: dynamic
+                  condition
+                    eq.i32: bool
+                      local %18: i32
+                      i32 0: i32
+                  then
+                    block: dynamic
+                      local %16: dynamic
+                  else
+                    block: dynamic
+                      block: dynamic
+                        expression
+                          call @1: null
+                        null: dynamic
+            let %21 k: dynamic
+              try: dynamic
+                body
+                  block: dynamic
+                    local %16: dynamic
+                catch %20 n: Dynamic
+                  block: dynamic
+                    block: dynamic
+                      expression
+                        call @1: null
+                      null: dynamic
+            add.wrap: i32
+              add.wrap: i32
+                add.wrap: i32
+                  add.wrap: i32
+                    add.wrap: i32
+                      add.wrap: i32
+                        block: i32
+                          const %22 ??: ?i32
+                            local %3: ?i32
+                          if: i32
+                            condition
+                              is_null: bool
+                                local %22: ?i32
+                            then
+                              i32 0: i32
+                            else
+                              unwrap.known: i32
+                                local %22: ?i32
+                        block: i32
+                          const %23 ??: ?i32
+                            local %4: ?i32
+                          if: i32
+                            condition
+                              is_null: bool
+                                local %23: ?i32
+                            then
+                              i32 0: i32
+                            else
+                              unwrap.known: i32
+                                local %23: ?i32
+                      block: i32
+                        const %24 ??: ?i32
+                          local %5: ?i32
+                        if: i32
+                          condition
+                            is_null: bool
+                              local %24: ?i32
+                          then
+                            i32 0: i32
+                          else
+                            unwrap.known: i32
+                              local %24: ?i32
+                    block: i32
+                      const %25 ??: ?i32
+                        local %8: ?i32
+                      if: i32
+                        condition
+                          is_null: bool
+                            local %25: ?i32
+                        then
+                          i32 0: i32
+                        else
+                          unwrap.known: i32
+                            local %25: ?i32
+                  block: i32
+                    const %26 ??: ?i32
+                      local %10: ?i32
+                    if: i32
+                      condition
+                        is_null: bool
+                          local %26: ?i32
+                      then
+                        i32 0: i32
+                      else
+                        unwrap.known: i32
+                          local %26: ?i32
+                block: i32
+                  const %27 ??: ?i32
+                    local %13: ?i32
+                  if: i32
+                    condition
+                      is_null: bool
+                        local %27: ?i32
+                    then
+                      i32 0: i32
+                    else
+                      unwrap.known: i32
+                        local %27: ?i32
+              block: i32
+                const %28 ??: ?i32
+                  local %15: ?i32
+                if: i32
+                  condition
+                    is_null: bool
+                      local %28: ?i32
+                  then
+                    i32 0: i32
+                  else
+                    unwrap.known: i32
+                      local %28: ?i32
+  call @2: i32
+    enum.new Neg: Op
+    present: ?i32
+      i32 2: i32
+    bool true: bool

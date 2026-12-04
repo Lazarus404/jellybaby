@@ -1,0 +1,7 @@
+// error: 2:9: ParseError: expected expression [E0100]
+let a = ;
+let b = 1 + ;
+
+if (true) {
+  let c = ;
+}

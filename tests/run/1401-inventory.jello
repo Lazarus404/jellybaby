@@ -1,0 +1,36 @@
+typedef Item = {
+  let name: Bytes;
+  let count: I32;
+  let price: I32;
+};
+
+let digits = fn(n: I32): Bytes {
+  let text = "0123456789".slice(n % 10, 1);
+  n < 10 ? text : digits(n / 10) + text
+};
+
+let restock = fn(item: Item, count: I32): Void { item.count += count; };
+
+let sell = fn(item: Item, count: I32): I32 {
+  item.count -= count;
+  count * item.price
+};
+
+let stock: Array<Item> = [
+  { name: "apples", count: 4, price: 3 },
+  { name: "pears", count: 2, price: 5 },
+  { price: 7, name: "plums", count: 0 },
+];
+restock(stock[2], 6);
+let takings = sell(stock[0], 3) + sell(stock[1], 1);
+let report = "";
+let value = 0;
+let i = 0;
+
+while (i < stock.len()) {
+  let item = stock[i];
+  report += item.name + " " + digits(item.count) + "\n";
+  value += item.count * item.price;
+  i++;
+}
+report + "sold " + digits(takings) + ", stock worth " + digits(value) + "\n"

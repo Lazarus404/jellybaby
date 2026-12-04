@@ -1,0 +1,7 @@
+let same = fn(a: ?I32, b: ?I32): Bool { a == b };
+let differ = fn(a: ?I32, b: ?I32): Bool { a != b };
+let lexing = fn(mode: ?Bytes): Bool { mode == "--lex" };
+let flag = fn(b: Bool): Bytes { b ? "t" : "f" };
+flag(same(1, 1)) + flag(same(1, 2)) + flag(same(null, null)) + flag(same(null, 1))
+  + flag(same(1, null)) + flag(differ(null, 2)) + flag(lexing("--lex")) + flag(lexing("--ast"))
+  + flag(lexing(null))

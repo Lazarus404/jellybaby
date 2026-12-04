@@ -1,0 +1,7 @@
+let xs: Array<I32> = [1, 2];
+let empty: Array<Bytes> = [];
+let nested: Array<Array<I32>> = [[], [5]];
+xs[0] = 3;
+empty.push("a");
+nested[0].push(6);
+xs.len() + xs.push(4) + xs.pop() + xs[1] + empty.len() + nested[1][0]

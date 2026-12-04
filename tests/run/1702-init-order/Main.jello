@@ -1,0 +1,5 @@
+import { b } from d.B;
+import { a } from d.A;
+
+// C is imported by both A and B, but initialised once, before either.
+a() + b()

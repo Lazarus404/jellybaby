@@ -1,0 +1,18 @@
+program
+  fn @1 f() -> i32
+    const %0 lc: bytes
+      bytes "c": bytes
+    tail
+      add.wrap: i32
+        bytes.len: i32
+          local %0: bytes
+        i32 100: i32
+  global g0 c: i32
+    i32 97: i32
+  global g1 local: i32
+    i32 98: i32
+  add.wrap: i32
+    add.wrap: i32
+      i32 97: i32
+      global g1: i32
+    call @1: i32

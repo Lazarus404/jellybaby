@@ -1,0 +1,76 @@
+package ir;
+
+/** @file The register and basic-block IR between checking and bytecode emission. */
+
+import type { Type } from frontend.semantics.Types;
+import type { Nominal } from frontend.semantics.Types;
+
+export enum IrOp {
+  Add; Sub; Mul; Div; Rem; Neg; Not; Eq; Lt; Concat; BytesEq; BytesLen; BytesGet; ArrayLen;
+  EnumTag; EnumGet; IsNull;
+}
+
+export enum Insn {
+  Const(at: I32, dst: I32, ty: Type, value: I32);
+  ConstBytes(at: I32, dst: I32, text: Bytes);
+  Move(at: I32, dst: I32, src: I32);
+  Unary(at: I32, op: IrOp, dst: I32, src: I32);
+  Binary(at: I32, op: IrOp, dst: I32, left: I32, right: I32);
+  GlobalGet(at: I32, dst: I32, id: I32);
+  GlobalSet(at: I32, id: I32, src: I32);
+  Call(at: I32, dst: I32, function: I32, first: I32, count: I32);
+  FunctionConst(at: I32, dst: I32, function: I32, first: I32, count: I32);
+  CallIndirect(at: I32, dst: I32, callee: I32, first: I32, count: I32);
+  Box(at: I32, dst: I32, src: I32);
+  Unbox(at: I32, dst: I32, src: I32);
+  ArrayNew(at: I32, dst: I32, length: I32);
+  ArrayGet(at: I32, dst: I32, array: I32, index: I32);
+  ArraySet(at: I32, array: I32, index: I32, value: I32);
+  ArrayResize(at: I32, array: I32, length: I32);
+  Slice(at: I32, dst: I32, source: I32, first: I32);
+  StructNew(at: I32, dst: I32);
+  EnumNew(at: I32, dst: I32, tag: I32, first: I32, count: I32);
+  StructGet(at: I32, dst: I32, record: I32, field: I32);
+  StructSet(at: I32, record: I32, field: I32, value: I32);
+  NullCheck(at: I32, reg: I32);
+}
+
+export enum End {
+  Jump(at: I32, target: I32);
+  Branch(at: I32, condition: I32, then: I32, otherwise: I32);
+  Return(at: I32, value: I32);
+  Throw(at: I32, value: I32);
+}
+
+/* The code of a `try` body: what it throws goes to register `payload`, and on to block `handler`,
+ * which runs in region `parent`, or outside every region if that is -1. */
+export typedef Region = {
+  let handler: I32;
+  let payload: I32;
+  let parent: I32;
+};
+
+export typedef Block = {
+  let insns: Array<Insn>;
+  // Null only until Lower closes the block; every placed block is closed.
+  let end: ?End;
+  // The region the block is in, or -1.
+  let region: I32;
+};
+
+export typedef Function = {
+  let name: Bytes;
+  let nparams: I32;
+  let captures: I32;
+  let regs: Array<Type>;
+  let blocks: Array<Block>;
+  let order: Array<I32>;
+  let regions: Array<Region>;
+  let result: Type;
+};
+
+export typedef Program = {
+  let globals: Array<Type>;
+  let functions: Array<Function>;
+  let nominals: Array<Nominal>;
+};

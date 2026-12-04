@@ -1,0 +1,4 @@
+enum E { A; B(value: I32); C(x: I32, text: Bytes); }
+let make = fn(n: I32): E { n == 0 ? E.A : E.C(n, "c") };
+let all: Array<E> = [E.A, E.B(7), make(2)];
+all.len()

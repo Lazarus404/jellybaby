@@ -1,0 +1,5 @@
+import type { Temperature } from temps.Convert;
+import { toFahrenheit, toCelsius } from temps.Convert;
+
+let boiling: Temperature = { degrees: 100, scale: "C" };
+`${toFahrenheit(boiling.degrees)} ${toCelsius(212)}`

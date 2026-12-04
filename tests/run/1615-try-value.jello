@@ -1,0 +1,16 @@
+let text = fn(n: I32): Bytes {
+  if (n < 0) { return "-" + text(-n); }
+  let digits = "0123456789";
+  if (n < 10) { return digits.slice(n, 1); }
+  text(n / 10) + digits.slice(n % 10, 1)
+};
+let risky = fn(n: I32): I32 {
+  if (n > 1) { throw "big"; }
+  n * 10
+};
+let guarded = fn(n: I32): I32 { try { risky(n) } catch (e) { -1 } };
+let always = fn(n: I32): I32 {
+  let result = try { throw "always"; } catch (e) { n + 1 };
+  result
+};
+text(guarded(1)) + " " + text(guarded(5)) + " " + text(always(4))

@@ -1,0 +1,5 @@
+// error: 3:29: an if used as a value needs an else branch [E0410]
+let f = fn(c: Bool): I32 {
+  if (c) { return 1; } else if (!c) { 2 }
+};
+f(true)

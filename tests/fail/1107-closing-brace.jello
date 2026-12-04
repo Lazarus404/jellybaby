@@ -1,0 +1,4 @@
+// error: 4:11: ParseError: expected expression [E0100]
+if (true) {
+  let x = 1;
+  let y = ;

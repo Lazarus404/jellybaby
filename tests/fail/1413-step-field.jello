@@ -1,0 +1,4 @@
+// error: 4:1: increment and decrement require an integer field, not Bytes [E0500]
+typedef P = { let x: Bytes; };
+let p: P = { x: "x" };
+p.x++;

@@ -1,0 +1,14 @@
+typedef R = { let f: I32; };
+typedef S = { let items: Array<R>; };
+let g: R = { f: 1 };
+let s: S = { items: [g] };
+let h = fn(r: R): I32 {
+  let q = r;
+  q.f += 2;
+  r.f++;
+  let a = q.f++;
+  s.items[0].f++;
+  s.items[a].f += 1;
+  q.f
+};
+h(g)

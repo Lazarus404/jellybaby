@@ -1,0 +1,34 @@
+package calc;
+
+/** @file Splits a calculation into tokens. */
+
+// A number, whose `op` is 0, or else an operator or a parenthesis, whose `op` is its character.
+export typedef Token = {
+  let op: I32;
+  let value: I32;
+};
+
+let _isDigit = fn(c: I32): Bool { (c >= "0".code) && (c <= "9".code) };
+
+export let tokens = fn(text: Bytes): Array<Token> {
+  let found: Array<Token> = [];
+  let i = 0;
+
+  while (i < text.len()) {
+    let c = text.get(i);
+
+    if (_isDigit(c)) {
+      let value = 0;
+
+      while ((i < text.len()) && _isDigit(text.get(i))) {
+        value = value * 10 + text.get(i) - "0".code;
+        i++;
+      }
+      found.push({ op: 0, value: value });
+    } else {
+      if ((c != " ".code) && (c != "\n".code)) { found.push({ op: c, value: 0 }); }
+      i++;
+    }
+  }
+  found
+};

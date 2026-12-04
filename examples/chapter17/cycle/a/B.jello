@@ -1,0 +1,5 @@
+package a;
+
+import { x } from a.A;
+
+export let y = x + 1;

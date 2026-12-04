@@ -1,0 +1,10 @@
+typedef Item = { let count: I32; };
+typedef Stock = { let items: Array<Item>; };
+let item: Item = { count: 1 };
+let stock: Stock = { items: [{ count: 10 }, { count: 20 }] };
+let i = 1;
+item.count += 2;
+let old = item.count++;
+stock.items[i].count++;
+stock.items[0].count += old;
+item.count * 10000 + old * 1000 + stock.items[0].count * 10 + stock.items[1].count

@@ -1,0 +1,1 @@
+trap UNCAUGHT_THROW at 2:16 thrown negative

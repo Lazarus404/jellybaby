@@ -1,0 +1,10 @@
+let first = fn(a: I32): I32 {
+  let x = a;
+  x
+};
+
+let second = fn(b: I32): I32 {
+  let y = b;
+  y
+};
+first(second(3))

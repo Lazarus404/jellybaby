@@ -1,0 +1,251 @@
+package backend.jello;
+
+/** @file Writes a text JLO module from the basic-block IR. */
+
+import type { End, Function, Insn, IrOp, Program } from ir.Model;
+import type { Type } from frontend.semantics.Types;
+import { sameType } from frontend.semantics.Types;
+import { escape, indexOf, intText, join } from support.Text;
+import { columnOf, lineOf, sourcePath } from frontend.syntax.Source;
+
+let _types: Array<Bytes> = [];
+let _regTypes: Array<Bytes> = [];
+let _code: Array<Bytes> = [];
+let _starts: Array<I32> = [];
+let _sigs: Array<Type> = [];
+let _lines: Array<Bytes> = [];
+let _pool: Array<Bytes> = [];
+let _functionId = 0;
+let _function: Function = {
+  name: "", nparams: 0, captures: 0, regs: [], blocks: [], order: [], result: Type.Null,
+};
+
+// Returns the index in `types:` of `entry`, which is added the first time it is needed.
+let _declare = fn(entry: Bytes): I32 {
+  let i = indexOf(_types, entry);
+  if (i >= 0) { return i; }
+  _types.push(entry);
+  _types.len() - 1
+};
+
+// Returns the index in `sigs:` of the function type `ty`, which is added the first time.
+let _intern = fn(ty: Type): I32 {
+  let i = 0;
+  while ((i < _sigs.len()) && !sameType(_sigs[i], ty)) { i++; }
+  if (i == _sigs.len()) { _sigs.push(ty); }
+  i
+};
+
+/* Returns how the module names `ty`, declaring it in `types:` after the types it names. A function
+ * or array type is named by its index there, as `FUNCTION#N`, since there may be several. */
+let _vmType = fn(ty: Type): Bytes { match (ty) {
+  Function(_, _) => "FUNCTION#" + intText(_declare("FUNCTION(" + intText(_intern(ty)) + ")")),
+  Array(element) => "ARRAY#" + intText(_declare("ARRAY(" + _vmType(element) + ")")),
+  _ => {
+    let name = match (ty) { I32 => "I32", Bool => "BOOL", Bytes => "BYTES", _ => "DYNAMIC" };
+    _declare(name);
+    name
+  },
+} };
+
+let _signature = fn(ty: Type): Bytes { match (ty) {
+  Function(params, result) => {
+    let args: Array<Bytes> = [];
+    let i = 0;
+
+    while (i < params.len()) {
+      args.push(_vmType(params[i]));
+      i++;
+    }
+    let ret = _vmType(result);
+    "{ ret=" + ret + ", nargs=" + intText(params.len()) + ", args=[" + _list(args) + "] }"
+  },
+  _ => "",
+} };
+
+let _list = fn(items: Array<Bytes>): Bytes {
+  let parts: Array<Bytes> = [];
+  let i = 0;
+
+  while (i < items.len()) {
+    if (i > 0) { parts.push(", "); }
+    parts.push(items[i]);
+    i++;
+  }
+  join(parts)
+};
+
+let _escapedPool = fn(): Bytes {
+  let items: Array<Bytes> = [];
+  let i = 0;
+
+  while (i < _pool.len()) {
+    items.push(escape(_pool[i]));
+    i++;
+  }
+  _list(items)
+};
+
+let _line = fn(at: I32, op: Bytes, a: I32, b: I32, c: I32, imm: I32): Void {
+  _lines.push(intText(_functionId) + " " + intText(_code.len()) + " 0 " + intText(lineOf(at))
+    + " " + intText(columnOf(at)));
+  _code.push("  " + intText(_code.len()) + ": " + op + " a=r" + intText(a) + " b=r"
+    + intText(b) + " c=r" + intText(c) + " imm=" + intText(imm) + "\n");
+};
+
+let _next = fn(function: Function, order: I32, target: I32): Bool {
+  (order + 1 < function.order.len()) && (function.order[order + 1] == target)
+};
+
+let _endSize = fn(function: Function, order: I32, end: End): I32 { match (end) {
+  Return(_, _) => 1,
+  Jump(_, target) => _next(function, order, target) ? 0 : 1,
+  Branch(_, _, _, otherwise) => _next(function, order, otherwise) ? 1 : 2,
+} };
+
+let _jump = fn(at: I32, op: Bytes, condition: I32, target: I32): Void {
+  let pc = _code.len();
+  _line(at, op, condition, 0, 0, _starts[target] - (pc + 1));
+};
+
+let _op = fn(op: IrOp): Bytes { match (op) {
+  Add => "ADD_I32", Sub => "SUB_I32", Mul => "MUL_I32", Div => "DIV_I32", Rem => "MOD_I32",
+  Neg => "NEG_I32", Not => "NOT_BOOL", Eq => "EQ_I32", Lt => "LT_I32", Concat => "BYTES_CONCAT2",
+  BytesEq => "BYTES_EQ", BytesLen => "BYTES_LEN", BytesGet => "BYTES_GET_U8",
+  ArrayLen => "ARRAY_LEN",
+} };
+
+let _insn = fn(insn: Insn): Void { match (insn) {
+  Const(at, dst, ty, value) => _line(at, match (ty) {
+    I32 => "CONST_I32", Bool => "CONST_BOOL", _ => "CONST_NULL",
+  }, dst, 0, 0, value),
+  ConstBytes(at, dst, text) => {
+    let index = indexOf(_pool, text);
+
+    if (index < 0) {
+      _pool.push(text);
+      index = _pool.len() - 1;
+    }
+    _line(at, "CONST_BYTES", dst, 0, 0, index)
+  },
+  Move(at, dst, src) => _line(at, "MOV", dst, src, 0, 0),
+  Unary(at, op, dst, src) => _line(at, _op(op), dst, src, 0, 0),
+  Binary(at, op, dst, left, right) => _line(at, _op(op), dst, left, right, 0),
+  GlobalGet(at, dst, id) => _line(at, "GLOBAL_GET", dst, 0, 0, id),
+  GlobalSet(at, id, src) => _line(at, "GLOBAL_SET", src, 0, 0, id),
+  Call(at, dst, function, first, count) => _line(at, "CALL", dst, first, count, function),
+  FunctionConst(at, dst, function, first, count) =>
+    _line(at, count == 0 ? "CONST_FUN" : "CLOSURE", dst, first, count, function),
+  CallIndirect(at, dst, callee, first, count) => _line(at, "CALLR", dst, callee, count, first),
+  Box(at, dst, src) => _line(at, "TO_DYN", dst, src, 0, 0),
+  Unbox(at, dst, src) => _line(at, match (_function.regs[dst]) {
+    I32 => "FROM_DYN_I32", Bool => "FROM_DYN_BOOL", _ => "FROM_DYN_PTR",
+  }, dst, src, 0, 0),
+  ArrayNew(at, dst, length) => _line(at, "ARRAY_NEW", dst, length, 0, 0),
+  ArrayGet(at, dst, array, index) => _line(at, "ARRAY_GET", dst, array, index, 0),
+  ArraySet(at, array, index, value) => _line(at, "ARRAY_SET", value, array, index, 0),
+  ArrayResize(at, array, length) => _line(at, "ARRAY_RESIZE", 0, array, length, 0),
+  Slice(at, dst, source, first) => _line(at, "BYTES_SLICE", dst, source, first, 0),
+} };
+
+let _emitFunction = fn(function: Function, id: I32): Bytes {
+  _function = function;
+  _functionId = id;
+  _regTypes = [];
+  _code = [];
+  _starts = [];
+  let i = 0;
+
+  while (i < function.blocks.len()) {
+    _starts.push(0);
+    i++;
+  }
+  i = 0;
+  let pc = 0;
+
+  while (i < function.order.len()) {
+    let id = function.order[i];
+    let block = function.blocks[id];
+    _starts[id] = pc;
+    pc += block.insns.len();
+    if (block.end != null) { pc += _endSize(function, i, block.end); }
+    i++;
+  }
+  i = 0;
+
+  while (i < function.regs.len()) {
+    _regTypes.push(_vmType(function.regs[i]));
+    i++;
+  }
+  i = 0;
+
+  while (i < function.order.len()) {
+    let block = function.blocks[function.order[i]];
+    let j = 0;
+
+    while (j < block.insns.len()) {
+      _insn(block.insns[j]);
+      j++;
+    }
+
+    if (block.end != null) {
+      match (block.end) {
+        Return(at, value) => _line(at, "RET", value, 0, 0, 0),
+        Jump(at, target) => { if (!_next(function, i, target)) { _jump(at, "JMP", 0, target); } },
+        Branch(at, condition, then, otherwise) => {
+          _jump(at, "JMP_IF", condition, then);
+          if (!_next(function, i, otherwise)) { _jump(at, "JMP", 0, otherwise); }
+        },
+      };
+    }
+    i++;
+  }
+  join([
+    "func[" + intText(id) + "] nregs=" + intText(_regTypes.len())
+    + (function.captures == 0 ? "" : " cap_start=" + intText(function.nparams)) + " nargs="
+    + intText(function.nparams) + " reg_types=[" + _list(_regTypes)
+    + "]\n",
+    join(_code),
+  ])
+};
+
+export let emit = fn(program: Program): Bytes {
+  _types = [];
+  _sigs = [];
+  _lines = [];
+  _pool = [];
+  let globals: Array<Bytes> = [];
+  let i = 0;
+
+  while (i < program.globals.len()) {
+    globals.push(_vmType(program.globals[i]));
+    i++;
+  }
+  let functions: Array<Bytes> = [];
+  i = 0;
+
+  while (i < program.functions.len()) {
+    functions.push(_emitFunction(program.functions[i], i));
+    i++;
+  }
+  let signatures: Array<Bytes> = [];
+  i = 0;
+
+  while (i < _sigs.len()) {
+    signatures.push(_signature(_sigs[i]));
+    i++;
+  }
+  join([
+    ".jlo module version=1 features=[GLOBALS,LINE_TABLE" + (_pool.len() == 0 ? "" : ",CONSTBYTES")
+    + "] entry=0\n",
+    "types: [" + _list(_types) + "]\n",
+    "sigs: [" + _list(signatures) + "]\n",
+    "atoms: []\n",
+    "struct_sigs: []\n",
+    (_pool.len() == 0) ? "" : "const_bytes: [" + _escapedPool() + "]\n",
+    "globals: [" + _list(globals) + "]\n",
+    "source_files: [" + sourcePath() + "]\n",
+    "lines: [" + _list(_lines) + "]\n",
+    join(functions),
+  ])
+};

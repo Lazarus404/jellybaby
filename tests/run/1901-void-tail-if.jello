@@ -1,0 +1,20 @@
+load { file_write } from std;
+let write: (Bytes, Bytes) -> Bool = file_write;
+
+// An if statement ends each function, which falls through to return nothing.
+let one = fn(x: Bool): Void {
+  if (x) { write("/dev/stdout", "one "); }
+};
+let two = fn(x: Bool): Void {
+  if (x) { write("/dev/stdout", "two "); } else { write("/dev/stdout", "no "); }
+};
+let chain = fn(n: I32): Void {
+  if (n == 0) {
+    write("/dev/stdout", "zero\n");
+  } else if (n == 1) {
+    write("/dev/stdout", "one\n");
+  }
+};
+one(true);
+two(false);
+chain(1);

@@ -1,0 +1,4 @@
+// A module beside the entry file declares no package, and is imported by its name alone.
+import { twice } from Twice;
+
+twice(21)

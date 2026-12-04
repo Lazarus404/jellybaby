@@ -1,0 +1,4 @@
+let divide = fn(x: I32): I32 {
+  let zero = 0;           x / zero
+};
+divide(1)

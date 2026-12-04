@@ -1,0 +1,6 @@
+package a;
+
+export typedef Point = {
+  let x: I32;
+};
+0

@@ -1,0 +1,15 @@
+typedef Reading = { let city: Bytes; let celsius: I32; };
+
+let readings: Array<Reading> = [
+  { city: "Oslo", celsius: -3 },
+  { city: "Cairo", celsius: 31 },
+];
+readings.push({ city: "Lima", celsius: 19 });
+
+let hottest = readings[0];
+let i = 1;
+while (i < readings.len()) {
+  if (readings[i].celsius > hottest.celsius) { hottest = readings[i]; }
+  i++;
+}
+`${readings.len()} readings, hottest is ${hottest.city}`

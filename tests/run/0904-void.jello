@@ -1,0 +1,4 @@
+let n = 1;
+let bump = fn(): Void { n++; };
+bump();
+n

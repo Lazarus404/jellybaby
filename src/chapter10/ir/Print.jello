@@ -1,0 +1,119 @@
+package ir;
+
+/** @file Prints the basic-block IR in jelloc's vocabulary. */
+
+import type { End, Function, Insn, IrOp, Program } from ir.Model;
+import type { Type } from frontend.semantics.Types;
+import { hirName } from frontend.semantics.Types;
+import { intText, join } from support.Text;
+
+let _op = fn(op: IrOp): Bytes { match (op) {
+  Add => "add.wrap.i32", Sub => "sub.wrap.i32", Mul => "mul.wrap.i32",
+  Div => "div.s.i32", Rem => "rem.s.i32", Neg => "neg.wrap.i32", Not => "not.bool",
+  Eq => "eq.i32", Lt => "lt.s.i32",
+} };
+
+let _insn = fn(insn: Insn): Bytes { match (insn) {
+  Const(_, dst, ty, value) => "    %" + intText(dst) + " = " + match (ty) {
+    I32 => "i32 " + intText(value), Bool => "bool " + (value == 0 ? "false" : "true"), _ => "null",
+  } + "\n",
+  Move(_, dst, src) => "    %" + intText(dst) + " = move %" + intText(src) + "\n",
+  Unary(_, op, dst, src) => "    %" + intText(dst) + " = " + _op(op) + " %" + intText(src) + "\n",
+  Binary(_, op, dst, left, right) => "    %" + intText(dst) + " = " + _op(op) + " %"
+    + intText(left) + ", %" + intText(right) + "\n",
+  GlobalGet(_, dst, id) => "    %" + intText(dst) + " = global.get g" + intText(id) + "\n",
+  GlobalSet(_, id, src) => "    global.set g" + intText(id) + ", %" + intText(src) + "\n",
+  Call(_, dst, function, first, count) => "    %" + intText(dst) + " = call @"
+    + intText(function) + _window(first, count) + "\n",
+  FunctionConst(_, dst, function, first, count) => "    %" + intText(dst) + " = function @"
+    + intText(function) + (count > 0 ? _window(first, count) : "") + "\n",
+  CallIndirect(_, dst, callee, first, count) => "    %" + intText(dst) + " = call %"
+    + intText(callee) + _window(first, count) + "\n",
+  Box(_, dst, src) => "    %" + intText(dst) + " = box %" + intText(src) + "\n",
+  Unbox(_, dst, src) => "    %" + intText(dst) + " = unbox %" + intText(src) + "\n",
+  ArrayNew(_, dst, length) => "    %" + intText(dst) + " = array.new %" + intText(length) + "\n",
+  ArrayGet(_, dst, array, index) => "    %" + intText(dst) + " = array.get %" + intText(array)
+    + ", %" + intText(index) + "\n",
+  ArraySet(_, array, index, value) => "    array.set %" + intText(array) + ", %"
+    + intText(index) + ", %" + intText(value) + "\n",
+} };
+
+// Lists the registers of the window from `first`, `count` long, as `(%a, %b)`.
+let _window = fn(first: I32, count: I32): Bytes {
+  let text = "(";
+  let i = 0;
+
+  while (i < count) {
+    if (i > 0) { text += ", "; }
+    text += "%" + intText(first + i);
+    i++;
+  }
+  text + ")"
+};
+
+let _end = fn(end: End): Bytes { match (end) {
+  Jump(_, target) => "    jump block " + intText(target) + "\n",
+  Branch(_, condition, then, otherwise) => "    branch %" + intText(condition) + ", block "
+    + intText(then) + ", block " + intText(otherwise) + "\n",
+  Return(_, value) => "    return %" + intText(value) + "\n",
+} };
+
+// Names an IR type as jelloc does: a Null value lives in a dynamic register.
+let _type = fn(ty: Type): Bytes { match (ty) {
+  Null => "dynamic",
+  Dynamic => "dynamic",
+  Array(element) => "array<" + _type(element) + ">",
+  _ => hirName(ty),
+} };
+
+let _function = fn(function: Function, id: I32): Bytes {
+  let header = "fn @" + intText(id) + "(";
+  let p = 0;
+
+  while (p < function.nparams + function.captures) {
+    if (p > 0) { header += ", "; }
+    header += "%" + intText(p) + ": " + _type(function.regs[p]);
+    p++;
+  }
+  let parts = [header + ") -> " + _type(function.result) + " entry 0 {\n"];
+  let i = 0;
+
+  while (i < function.regs.len()) {
+    parts.push("  register %" + intText(i) + ": " + _type(function.regs[i]) + "\n");
+    i++;
+  }
+  i = 0;
+
+  while (i < function.order.len()) {
+    let id = function.order[i];
+    let block = function.blocks[id];
+    parts.push("  block " + intText(id) + ":\n");
+    let j = 0;
+
+    while (j < block.insns.len()) {
+      parts.push(_insn(block.insns[j]));
+      j++;
+    }
+    if (block.end != null) { parts.push(_end(block.end)); }
+    i++;
+  }
+  parts.push("}\n");
+  join(parts)
+};
+
+export let printIr = fn(program: Program): Bytes {
+  let parts: Array<Bytes> = [];
+  let i = 0;
+
+  while (i < program.globals.len()) {
+    parts.push("global g" + intText(i) + ": " + _type(program.globals[i]) + "\n");
+    i++;
+  }
+  i = 0;
+
+  while (i < program.functions.len()) {
+    parts.push(_function(program.functions[i], i));
+    i++;
+  }
+  join(parts)
+};

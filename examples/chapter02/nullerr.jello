@@ -1,0 +1,22 @@
+let find = fn(items: Array<Bytes>, wanted: Bytes): ?I32 {
+  let i = 0;
+  while (i < items.len()) {
+    if (items[i] == wanted) { return i; }
+    i++;
+  }
+  null
+};
+
+let parsePositive = fn(text: Bytes): I32 {
+  let n = Integer.parse(text);
+  if (n < 0) { throw "negative"; }
+  n
+};
+
+let describe = fn(text: Bytes): Bytes {
+  try { Std.string(parsePositive(text)) } catch (e) { "bad input: "
+      + (e as Bytes) }
+};
+
+let at = find(["a", "b"], "b");
+`${at ?? -1} | ${describe("42")} | ${describe("-5")} | ${describe("x1")}`

@@ -1,0 +1,398 @@
+fn @0() -> bytes entry 0 {
+  register %0: i32
+  register %1: i32
+  register %2: i32
+  register %3: i32
+  register %4: bytes
+  register %5: bytes
+  register %6: bytes
+  register %7: i32
+  register %8: i32
+  register %9: i32
+  register %10: i32
+  register %11: bytes
+  register %12: bytes
+  register %13: bytes
+  register %14: bytes
+  register %15: i32
+  register %16: i32
+  register %17: i32
+  register %18: i32
+  register %19: bytes
+  register %20: bytes
+  register %21: bytes
+  register %22: bytes
+  register %23: i32
+  register %24: i32
+  register %25: bytes
+  register %26: bytes
+  register %27: bytes
+  register %28: bytes
+  register %29: i32
+  register %30: i32
+  register %31: i32
+  register %32: i32
+  register %33: bytes
+  register %34: bytes
+  register %35: bytes
+  register %36: bytes
+  register %37: i32
+  register %38: i32
+  register %39: i32
+  register %40: i32
+  register %41: bytes
+  register %42: bytes
+  register %43: bytes
+  register %44: bytes
+  register %45: i32
+  register %46: i32
+  register %47: i32
+  register %48: i32
+  register %49: bytes
+  register %50: bytes
+  block 0:
+    %0 = i32 0
+    %1 = move %0
+    %2 = call @3(%1)
+    %3 = move %2
+    %4 = call @1(%3)
+    %5 = bytes " "
+    %6 = bytes.concat %4, %5
+    %7 = i32 1
+    %8 = move %7
+    %9 = call @3(%8)
+    %10 = move %9
+    %11 = call @1(%10)
+    %12 = bytes.concat %6, %11
+    %13 = bytes " "
+    %14 = bytes.concat %12, %13
+    %15 = i32 5
+    %16 = move %15
+    %17 = call @3(%16)
+    %18 = move %17
+    %19 = call @1(%18)
+    %20 = bytes.concat %14, %19
+    %21 = bytes " "
+    %22 = bytes.concat %20, %21
+    %23 = call @4()
+    %24 = move %23
+    %25 = call @1(%24)
+    %26 = bytes.concat %22, %25
+    %27 = bytes " "
+    %28 = bytes.concat %26, %27
+    %29 = i32 1
+    %30 = move %29
+    %31 = call @5(%30)
+    %32 = move %31
+    %33 = call @1(%32)
+    %34 = bytes.concat %28, %33
+    %35 = bytes " "
+    %36 = bytes.concat %34, %35
+    %37 = i32 3
+    %38 = move %37
+    %39 = call @5(%38)
+    %40 = move %39
+    %41 = call @1(%40)
+    %42 = bytes.concat %36, %41
+    %43 = bytes " "
+    %44 = bytes.concat %42, %43
+    %45 = i32 5
+    %46 = move %45
+    %47 = call @5(%46)
+    %48 = move %47
+    %49 = call @1(%48)
+    %50 = bytes.concat %44, %49
+    return %50
+}
+fn @1(%0: i32) -> bytes entry 0 {
+  register %0: i32
+  register %1: i32
+  register %2: i32
+  register %3: bool
+  register %4: bytes
+  register %5: i32
+  register %6: i32
+  register %7: i32
+  register %8: bytes
+  register %9: bytes
+  register %10: bytes
+  register %11: bytes
+  register %12: i32
+  register %13: i32
+  register %14: bool
+  register %15: bytes
+  register %16: i32
+  register %17: i32
+  register %18: i32
+  register %19: i32
+  register %20: bytes
+  register %21: i32
+  register %22: i32
+  register %23: i32
+  register %24: i32
+  register %25: bytes
+  register %26: bytes
+  register %27: i32
+  register %28: i32
+  register %29: i32
+  register %30: i32
+  register %31: i32
+  register %32: i32
+  register %33: bytes
+  register %34: bytes
+  block 0:
+    %1 = move %0
+    %2 = i32 0
+    %3 = lt.s.i32 %1, %2
+    branch %3, block 1, block 2
+  block 1:
+    %4 = bytes "-"
+    %5 = move %0
+    %6 = neg.wrap.i32 %5
+    %7 = move %6
+    %8 = call @1(%7)
+    %9 = bytes.concat %4, %8
+    return %9
+  block 2:
+    %10 = bytes "0123456789"
+    %11 = move %10
+    %12 = move %0
+    %13 = i32 10
+    %14 = lt.s.i32 %12, %13
+    branch %14, block 3, block 4
+  block 3:
+    %15 = move %11
+    %16 = move %0
+    %17 = i32 1
+    %18 = move %16
+    %19 = move %17
+    %20 = bytes.slice %15, %18, %19
+    return %20
+  block 4:
+    %21 = move %0
+    %22 = i32 10
+    %23 = div.s.i32 %21, %22
+    %24 = move %23
+    %25 = call @1(%24)
+    %26 = move %11
+    %27 = move %0
+    %28 = i32 10
+    %29 = rem.s.i32 %27, %28
+    %30 = i32 1
+    %31 = move %29
+    %32 = move %30
+    %33 = bytes.slice %26, %31, %32
+    %34 = bytes.concat %25, %33
+    return %34
+}
+fn @2(%0: i32) -> i32 entry 0 {
+  register %0: i32
+  register %1: i32
+  register %2: i32
+  register %3: bool
+  register %4: bytes
+  register %5: dynamic
+  register %6: i32
+  block 0:
+    %1 = move %0
+    %2 = i32 2
+    %3 = lt.s.i32 %2, %1
+    branch %3, block 1, block 2
+  block 1:
+    %4 = bytes "big"
+    %5 = box %4
+    throw %5
+  block 2:
+    %6 = move %0
+    return %6
+}
+fn @3(%0: i32) -> i32 entry 0 {
+  register %0: i32
+  register %1: dynamic
+  register %2: i32
+  register %3: i32
+  register %4: bool
+  register %5: i32
+  register %6: i32
+  register %7: i32
+  register %8: i32
+  register %9: i32
+  register %10: i32
+  block 0:
+    jump block 2
+  block 2 catch block 1 as %1:
+    %2 = move %0
+    %3 = i32 0
+    %4 = eq.i32 %2, %3
+    branch %4, block 3, block 4
+  block 3 catch block 1 as %1:
+    %5 = i32 10
+    return %5
+  block 4 catch block 1 as %1:
+    %6 = move %0
+    %7 = move %6
+    %8 = call @2(%7)
+    jump block 5
+  block 1:
+    %9 = i32 20
+    return %9
+  block 5:
+    %10 = i32 30
+    return %10
+}
+fn @4() -> i32 entry 0 {
+  register %0: i32
+  register %1: i32
+  register %2: i32
+  register %3: i32
+  register %4: i32
+  register %5: i32
+  register %6: bool
+  register %7: i32
+  register %8: i32
+  register %9: i32
+  register %10: dynamic
+  register %11: i32
+  register %12: i32
+  register %13: bool
+  register %14: i32
+  register %15: i32
+  register %16: bool
+  register %17: i32
+  register %18: i32
+  register %19: i32
+  register %20: i32
+  register %21: i32
+  register %22: i32
+  register %23: i32
+  register %24: i32
+  register %25: i32
+  register %26: i32
+  register %27: i32
+  register %28: i32
+  block 0:
+    %0 = i32 0
+    %1 = move %0
+    %2 = i32 0
+    %3 = move %2
+    jump block 1
+  block 1:
+    %4 = move %3
+    %5 = i32 6
+    %6 = lt.s.i32 %4, %5
+    branch %6, block 2, block 3
+  block 2:
+    %7 = move %3
+    %8 = i32 1
+    %9 = add.wrap.i32 %7, %8
+    %3 = move %9
+    jump block 5
+  block 5 catch block 4 as %10:
+    %11 = move %3
+    %12 = i32 2
+    %13 = eq.i32 %11, %12
+    branch %13, block 6, block 7
+  block 6 catch block 4 as %10:
+    jump block 1
+  block 7 catch block 4 as %10:
+    %14 = move %3
+    %15 = i32 5
+    %16 = eq.i32 %14, %15
+    branch %16, block 8, block 9
+  block 8 catch block 4 as %10:
+    jump block 3
+  block 9 catch block 4 as %10:
+    %17 = move %1
+    %18 = move %3
+    %19 = move %18
+    %20 = call @2(%19)
+    %21 = add.wrap.i32 %17, %20
+    %1 = move %21
+    jump block 10
+  block 4:
+    %22 = move %1
+    %23 = i32 100
+    %24 = add.wrap.i32 %22, %23
+    %1 = move %24
+    jump block 1
+  block 10:
+    %25 = move %1
+    %26 = i32 1000
+    %27 = add.wrap.i32 %25, %26
+    %1 = move %27
+    jump block 1
+  block 3:
+    %28 = move %1
+    return %28
+}
+fn @5(%0: i32) -> i32 entry 0 {
+  register %0: i32
+  register %1: i32
+  register %2: i32
+  register %3: dynamic
+  register %4: dynamic
+  register %5: i32
+  register %6: i32
+  register %7: i32
+  register %8: i32
+  register %9: i32
+  register %10: i32
+  register %11: i32
+  register %12: i32
+  register %13: i32
+  register %14: i32
+  register %15: bool
+  register %16: bytes
+  register %17: dynamic
+  register %18: i32
+  register %19: i32
+  register %20: i32
+  register %21: i32
+  register %22: i32
+  register %23: i32
+  register %24: i32
+  block 0:
+    %1 = i32 0
+    %2 = move %1
+    jump block 2
+  block 2 catch block 1 as %3:
+    jump block 4
+  block 4 catch block 3 as %4:
+    %5 = move %2
+    %6 = move %0
+    %7 = move %6
+    %8 = call @2(%7)
+    %9 = add.wrap.i32 %5, %8
+    %2 = move %9
+    jump block 5
+  block 3 catch block 1 as %3:
+    %10 = move %2
+    %11 = i32 10
+    %12 = add.wrap.i32 %10, %11
+    %2 = move %12
+    %13 = move %0
+    %14 = i32 4
+    %15 = lt.s.i32 %14, %13
+    branch %15, block 6, block 7
+  block 6 catch block 1 as %3:
+    %16 = bytes "again"
+    %17 = box %16
+    throw %17
+  block 7 catch block 1 as %3:
+    jump block 5
+  block 5 catch block 1 as %3:
+    %18 = move %2
+    %19 = i32 100
+    %20 = add.wrap.i32 %18, %19
+    %2 = move %20
+    jump block 8
+  block 1:
+    %21 = move %2
+    %22 = i32 1000
+    %23 = add.wrap.i32 %21, %22
+    %2 = move %23
+    jump block 8
+  block 8:
+    %24 = move %2
+    return %24
+}

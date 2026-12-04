@@ -1,0 +1,2 @@
+typedef Count = { let word: Bytes; let n: I32 };
+0

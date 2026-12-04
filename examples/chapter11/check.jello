@@ -1,0 +1,62 @@
+import { run } from std.io.Command;
+import { makeDirs, writeText } from std.io.File;
+import { getEnv } from std.io.Env;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : "examples/chapter11";
+let compiler = "build/jb11.jlo";
+let failed = false;
+let say = fn(text: Bytes): Void { writeText("/dev/stdout", text + "\n"); };
+
+let firstLine = fn(text: Bytes): Bytes {
+  let end = text.indexOf("\n");
+  end < 0 ? text : text.slice(0, end)
+};
+
+// The jlo_tool to assemble with, which JLO_TOOL overrides.
+let jloTool = getEnv("JLO_TOOL") == "" ? "jlo_tool" : getEnv("JLO_TOOL");
+makeDirs("build");
+let (built, _, buildErr) = run(["jelloc", "src/chapter11/Main.jello", "--out", compiler], []);
+
+if (built != 0) {
+  writeText("/dev/stderr", buildErr);
+  System.exit(1);
+}
+
+for (name in ["gallery/lexer", "gallery/parser", "gallery/checker", "gallery/cascade", "many"]) {
+  let file = dir + "/" + name + ".jello";
+  let (ours, _, ourErr) = run(["jello", compiler, file], []);
+  let (theirs, _, theirErr) = run(["jelloc", file, "--out", "build/gallery.jlo"], []);
+
+  if ((ours != 0) && (theirs != 0) && (ourErr == theirErr)) { say("ok   " + name); } else {
+    say("FAIL " + name);
+    failed = true;
+  }
+}
+
+// Returns what a run of `module` writes to stderr, without the function and pc of a trap.
+let trapPlaces = fn(module: Bytes): Bytes {
+  let (_, _, err) = run(["jello", module], []);
+  let at = err.indexOf(" in function ");
+  let lineEnd = err.indexOf("\n");
+  at < 0 ? err : err.slice(0, at) + err.slice(lineEnd, err.len() - lineEnd)
+};
+
+let trapFile = dir + "/gallery/trap.jello";
+let (trapBuilt, _, trapErr) = run(["jello", compiler, trapFile, "--out", "build/trap.txt"], []);
+let (trapAssembled, _, asmErr) = trapBuilt == 0
+  ? run([jloTool, "asm", "build/trap.txt", "-o", "build/trap.jlo"], []) : (1, "", "");
+let ourTrap = trapAssembled == 0 ? trapPlaces("build/trap.jlo") : trapErr + asmErr;
+run(["jelloc", trapFile, "--out", "build/trap-reference.jlo"], []);
+let theirTrap = trapPlaces("build/trap-reference.jlo");
+let trapWant = trapFile + ":2:27: jello: trap ARITHMETIC\n";
+
+if (ourTrap.startsWith(trapWant) && (ourTrap == theirTrap)) { say("ok   trap"); } else {
+  say("FAIL trap: " + firstLine(ourTrap) + " / jelloc: " + firstLine(theirTrap));
+  failed = true;
+}
+
+let (corpus, out, err) = run(["jelloc", "run", "scripts/Corpus.jello", "11"], []);
+writeText("/dev/stdout", out + err);
+if (corpus != 0) { failed = true; }
+if (failed) { System.exit(1); }
+say("all checks ok");

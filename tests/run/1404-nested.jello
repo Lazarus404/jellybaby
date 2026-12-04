@@ -1,0 +1,5 @@
+typedef A = { let x: I32; };
+typedef B = { let a: A; };
+let b: B = { a: { x: 1 } };
+b.a.x += 4;
+b.a.x

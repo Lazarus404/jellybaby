@@ -1,0 +1,45 @@
+program
+  fn @1 f() -> bytes
+    let %0 t: bytes
+      bytes.slice: bytes
+        global g0: bytes
+        i32 0: i32
+        bytes.len: i32
+          global g0: bytes
+    let %2 g: () -> i32
+      function @2: () -> i32
+        local %0: bytes
+    tail
+      if: bytes
+        condition
+          and: bool
+            not.bool: bool
+              bytes.eq: bool
+                local %0: bytes
+                bytes "x": bytes
+            eq.i32: bool
+              call.indirect: i32
+                local %2: () -> i32
+              i32 97: i32
+        then
+          local %0: bytes
+        else
+          bytes "": bytes
+  fn @2 fn() captures(%1 t: bytes) -> i32
+    tail
+      bytes.get_u8: i32
+        local %1: bytes
+        i32 0: i32
+  global g0 s: bytes
+    bytes.concat: bytes
+      bytes "a": bytes
+      bytes "b": bytes
+  if: bytes
+    condition
+      bytes.eq: bool
+        global g0: bytes
+        bytes "ab": bytes
+    then
+      call @1: bytes
+    else
+      bytes "": bytes

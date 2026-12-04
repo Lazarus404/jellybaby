@@ -1,0 +1,64 @@
+import { run } from std.io.Command;
+import { writeText } from std.io.File;
+import { endsWith } from std.core.Bytes;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : ".";
+let failed = false;
+
+let say = fn(line: Bytes): Void {
+  writeText("/dev/stdout", line + "\n");
+};
+
+let chomp = fn(text: Bytes): Bytes {
+  let t = text.endsWith("\n") ? text.slice(0, text.len() - 1) : text;
+  t.endsWith("\r") ? t.slice(0, t.len() - 1) : t
+};
+
+let check = fn(name: Bytes, want: Bytes): Void {
+  let (status, out, err) = run(["jelloc", "run",
+      dir + "/" + name + ".jello"], []);
+  let got = chomp(out + err);
+  if (status == 0 && got == want) {
+    say("ok   " + name + " -> " + got);
+  } else {
+    say("FAIL " + name + ": wanted " + want + ", got " + got);
+    failed = true;
+  }
+};
+
+let reaches = fn(name: Bytes, flag: Bytes): Void {
+  let (status, _, _) = run(["jelloc", dir + "/" + name + ".jello", flag],
+      []);
+  if (status == 0) {
+    say("ok   " + name + " gets through " + flag);
+  } else {
+    say("FAIL " + name + " should get through " + flag);
+    failed = true;
+  }
+};
+
+let stopsAt = fn(name: Bytes, flag: Bytes): Void {
+  let (status, _, _) = run(["jelloc", dir + "/" + name + ".jello", flag],
+      []);
+  if (status != 0) {
+    say("ok   " + name + " stops at " + flag);
+  } else {
+    say("FAIL " + name + " should stop at " + flag);
+    failed = true;
+  }
+};
+
+check("double", "42");
+check("rem", "1");
+
+stopsAt("lexerr", "--lex");
+reaches("parseerr", "--lex");
+stopsAt("parseerr", "--parse");
+reaches("typeerr", "--parse");
+stopsAt("typeerr", "--hir");
+
+if (failed) {
+  say("some checks failed");
+  System.exit(1);
+}
+"all checks ok"

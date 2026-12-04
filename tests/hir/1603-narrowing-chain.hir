@@ -1,0 +1,50 @@
+program
+  fn @1 chain(%0 x: ?i32, %1 k: i32) -> i32
+    if
+      condition
+        and: bool
+          and: bool
+            is_present: bool
+              local %0: ?i32
+            gt.s.i32: bool
+              local %1: i32
+              i32 0: i32
+          gt.s.i32: bool
+            unwrap: i32
+              local %0: ?i32
+            i32 1: i32
+      then
+        return
+          i32 1: i32
+    if
+      condition
+        and: bool
+          is_present: bool
+            local %0: ?i32
+          gt.s.i32: bool
+            unwrap.known: i32
+              local %0: ?i32
+            local %1: i32
+      then
+        return
+          unwrap: i32
+            local %0: ?i32
+    if
+      condition
+        or: bool
+          is_null: bool
+            local %0: ?i32
+          lt.s.i32: bool
+            unwrap.known: i32
+              local %0: ?i32
+            i32 0: i32
+      then
+        return
+          i32 0: i32
+    tail
+      unwrap: i32
+        local %0: ?i32
+  call @1: i32
+    present: ?i32
+      i32 2: i32
+    i32 1: i32

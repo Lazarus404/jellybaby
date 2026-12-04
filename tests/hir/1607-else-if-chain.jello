@@ -1,0 +1,6 @@
+let f = fn(n: I32): I32 {
+  let c = if (n < 2) { 100 } else if (n < 4) { return 5; } else { 400 };
+  let d = n < 2 ? 1 : n < 4 ? 2 : 3;
+  c + d
+};
+f(3)

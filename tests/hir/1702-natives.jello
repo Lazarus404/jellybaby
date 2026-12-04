@@ -1,0 +1,5 @@
+load { args_get, args_count } from std;
+
+let arg: (I32) -> Bytes = args_get;
+let count: () -> I32 = args_count;
+count() > 0 ? arg(0).len() : 0

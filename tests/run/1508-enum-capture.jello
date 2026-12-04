@@ -1,0 +1,5 @@
+enum E { A(value: I32); B; }
+let make = fn(e: E): () -> I32 { fn(): I32 { match (e) { A(value) => value, B => 1 } } };
+let a = make(E.A(7));
+let b = make(E.B);
+a() * 10 + b()

@@ -1,0 +1,2 @@
+let keep = fn(consumer: ((I32) -> I32) -> I32): I32 { 7 };
+1

@@ -1,0 +1,3 @@
+// error: 2:1: unknown export hidden in tests/fail/1702-not-exported/b/P.jello [E0208]
+import { hidden } from b.P;
+hidden

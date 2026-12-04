@@ -1,0 +1,4 @@
+package b;
+
+export typedef T = { let v: I32; };
+export let mk = fn(v: I32): T { { v: v } };

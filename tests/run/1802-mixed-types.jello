@@ -1,0 +1,340 @@
+typedef Item = { let count: I32; };
+
+// A hundred values each of I32, Bytes and a record, all live at once.
+let mixed = fn(word: Bytes): I32 {
+  let n0 = word.len() + 0;
+  let b0 = word + "a";
+  let r0: Item = { count: 0 };
+  let n1 = word.len() + 1;
+  let b1 = word + "b";
+  let r1: Item = { count: 1 };
+  let n2 = word.len() + 2;
+  let b2 = word + "c";
+  let r2: Item = { count: 2 };
+  let n3 = word.len() + 3;
+  let b3 = word + "d";
+  let r3: Item = { count: 3 };
+  let n4 = word.len() + 4;
+  let b4 = word + "e";
+  let r4: Item = { count: 4 };
+  let n5 = word.len() + 5;
+  let b5 = word + "f";
+  let r5: Item = { count: 5 };
+  let n6 = word.len() + 6;
+  let b6 = word + "g";
+  let r6: Item = { count: 6 };
+  let n7 = word.len() + 7;
+  let b7 = word + "h";
+  let r7: Item = { count: 7 };
+  let n8 = word.len() + 8;
+  let b8 = word + "i";
+  let r8: Item = { count: 8 };
+  let n9 = word.len() + 9;
+  let b9 = word + "j";
+  let r9: Item = { count: 0 };
+  let n10 = word.len() + 10;
+  let b10 = word + "k";
+  let r10: Item = { count: 1 };
+  let n11 = word.len() + 11;
+  let b11 = word + "l";
+  let r11: Item = { count: 2 };
+  let n12 = word.len() + 12;
+  let b12 = word + "m";
+  let r12: Item = { count: 3 };
+  let n13 = word.len() + 13;
+  let b13 = word + "n";
+  let r13: Item = { count: 4 };
+  let n14 = word.len() + 14;
+  let b14 = word + "o";
+  let r14: Item = { count: 5 };
+  let n15 = word.len() + 15;
+  let b15 = word + "p";
+  let r15: Item = { count: 6 };
+  let n16 = word.len() + 16;
+  let b16 = word + "q";
+  let r16: Item = { count: 7 };
+  let n17 = word.len() + 17;
+  let b17 = word + "r";
+  let r17: Item = { count: 8 };
+  let n18 = word.len() + 18;
+  let b18 = word + "s";
+  let r18: Item = { count: 0 };
+  let n19 = word.len() + 19;
+  let b19 = word + "t";
+  let r19: Item = { count: 1 };
+  let n20 = word.len() + 20;
+  let b20 = word + "u";
+  let r20: Item = { count: 2 };
+  let n21 = word.len() + 21;
+  let b21 = word + "v";
+  let r21: Item = { count: 3 };
+  let n22 = word.len() + 22;
+  let b22 = word + "w";
+  let r22: Item = { count: 4 };
+  let n23 = word.len() + 23;
+  let b23 = word + "x";
+  let r23: Item = { count: 5 };
+  let n24 = word.len() + 24;
+  let b24 = word + "y";
+  let r24: Item = { count: 6 };
+  let n25 = word.len() + 25;
+  let b25 = word + "z";
+  let r25: Item = { count: 7 };
+  let n26 = word.len() + 26;
+  let b26 = word + "a";
+  let r26: Item = { count: 8 };
+  let n27 = word.len() + 27;
+  let b27 = word + "b";
+  let r27: Item = { count: 0 };
+  let n28 = word.len() + 28;
+  let b28 = word + "c";
+  let r28: Item = { count: 1 };
+  let n29 = word.len() + 29;
+  let b29 = word + "d";
+  let r29: Item = { count: 2 };
+  let n30 = word.len() + 30;
+  let b30 = word + "e";
+  let r30: Item = { count: 3 };
+  let n31 = word.len() + 31;
+  let b31 = word + "f";
+  let r31: Item = { count: 4 };
+  let n32 = word.len() + 32;
+  let b32 = word + "g";
+  let r32: Item = { count: 5 };
+  let n33 = word.len() + 33;
+  let b33 = word + "h";
+  let r33: Item = { count: 6 };
+  let n34 = word.len() + 34;
+  let b34 = word + "i";
+  let r34: Item = { count: 7 };
+  let n35 = word.len() + 35;
+  let b35 = word + "j";
+  let r35: Item = { count: 8 };
+  let n36 = word.len() + 36;
+  let b36 = word + "k";
+  let r36: Item = { count: 0 };
+  let n37 = word.len() + 37;
+  let b37 = word + "l";
+  let r37: Item = { count: 1 };
+  let n38 = word.len() + 38;
+  let b38 = word + "m";
+  let r38: Item = { count: 2 };
+  let n39 = word.len() + 39;
+  let b39 = word + "n";
+  let r39: Item = { count: 3 };
+  let n40 = word.len() + 40;
+  let b40 = word + "o";
+  let r40: Item = { count: 4 };
+  let n41 = word.len() + 41;
+  let b41 = word + "p";
+  let r41: Item = { count: 5 };
+  let n42 = word.len() + 42;
+  let b42 = word + "q";
+  let r42: Item = { count: 6 };
+  let n43 = word.len() + 43;
+  let b43 = word + "r";
+  let r43: Item = { count: 7 };
+  let n44 = word.len() + 44;
+  let b44 = word + "s";
+  let r44: Item = { count: 8 };
+  let n45 = word.len() + 45;
+  let b45 = word + "t";
+  let r45: Item = { count: 0 };
+  let n46 = word.len() + 46;
+  let b46 = word + "u";
+  let r46: Item = { count: 1 };
+  let n47 = word.len() + 47;
+  let b47 = word + "v";
+  let r47: Item = { count: 2 };
+  let n48 = word.len() + 48;
+  let b48 = word + "w";
+  let r48: Item = { count: 3 };
+  let n49 = word.len() + 49;
+  let b49 = word + "x";
+  let r49: Item = { count: 4 };
+  let n50 = word.len() + 50;
+  let b50 = word + "y";
+  let r50: Item = { count: 5 };
+  let n51 = word.len() + 51;
+  let b51 = word + "z";
+  let r51: Item = { count: 6 };
+  let n52 = word.len() + 52;
+  let b52 = word + "a";
+  let r52: Item = { count: 7 };
+  let n53 = word.len() + 53;
+  let b53 = word + "b";
+  let r53: Item = { count: 8 };
+  let n54 = word.len() + 54;
+  let b54 = word + "c";
+  let r54: Item = { count: 0 };
+  let n55 = word.len() + 55;
+  let b55 = word + "d";
+  let r55: Item = { count: 1 };
+  let n56 = word.len() + 56;
+  let b56 = word + "e";
+  let r56: Item = { count: 2 };
+  let n57 = word.len() + 57;
+  let b57 = word + "f";
+  let r57: Item = { count: 3 };
+  let n58 = word.len() + 58;
+  let b58 = word + "g";
+  let r58: Item = { count: 4 };
+  let n59 = word.len() + 59;
+  let b59 = word + "h";
+  let r59: Item = { count: 5 };
+  let n60 = word.len() + 60;
+  let b60 = word + "i";
+  let r60: Item = { count: 6 };
+  let n61 = word.len() + 61;
+  let b61 = word + "j";
+  let r61: Item = { count: 7 };
+  let n62 = word.len() + 62;
+  let b62 = word + "k";
+  let r62: Item = { count: 8 };
+  let n63 = word.len() + 63;
+  let b63 = word + "l";
+  let r63: Item = { count: 0 };
+  let n64 = word.len() + 64;
+  let b64 = word + "m";
+  let r64: Item = { count: 1 };
+  let n65 = word.len() + 65;
+  let b65 = word + "n";
+  let r65: Item = { count: 2 };
+  let n66 = word.len() + 66;
+  let b66 = word + "o";
+  let r66: Item = { count: 3 };
+  let n67 = word.len() + 67;
+  let b67 = word + "p";
+  let r67: Item = { count: 4 };
+  let n68 = word.len() + 68;
+  let b68 = word + "q";
+  let r68: Item = { count: 5 };
+  let n69 = word.len() + 69;
+  let b69 = word + "r";
+  let r69: Item = { count: 6 };
+  let n70 = word.len() + 70;
+  let b70 = word + "s";
+  let r70: Item = { count: 7 };
+  let n71 = word.len() + 71;
+  let b71 = word + "t";
+  let r71: Item = { count: 8 };
+  let n72 = word.len() + 72;
+  let b72 = word + "u";
+  let r72: Item = { count: 0 };
+  let n73 = word.len() + 73;
+  let b73 = word + "v";
+  let r73: Item = { count: 1 };
+  let n74 = word.len() + 74;
+  let b74 = word + "w";
+  let r74: Item = { count: 2 };
+  let n75 = word.len() + 75;
+  let b75 = word + "x";
+  let r75: Item = { count: 3 };
+  let n76 = word.len() + 76;
+  let b76 = word + "y";
+  let r76: Item = { count: 4 };
+  let n77 = word.len() + 77;
+  let b77 = word + "z";
+  let r77: Item = { count: 5 };
+  let n78 = word.len() + 78;
+  let b78 = word + "a";
+  let r78: Item = { count: 6 };
+  let n79 = word.len() + 79;
+  let b79 = word + "b";
+  let r79: Item = { count: 7 };
+  let n80 = word.len() + 80;
+  let b80 = word + "c";
+  let r80: Item = { count: 8 };
+  let n81 = word.len() + 81;
+  let b81 = word + "d";
+  let r81: Item = { count: 0 };
+  let n82 = word.len() + 82;
+  let b82 = word + "e";
+  let r82: Item = { count: 1 };
+  let n83 = word.len() + 83;
+  let b83 = word + "f";
+  let r83: Item = { count: 2 };
+  let n84 = word.len() + 84;
+  let b84 = word + "g";
+  let r84: Item = { count: 3 };
+  let n85 = word.len() + 85;
+  let b85 = word + "h";
+  let r85: Item = { count: 4 };
+  let n86 = word.len() + 86;
+  let b86 = word + "i";
+  let r86: Item = { count: 5 };
+  let n87 = word.len() + 87;
+  let b87 = word + "j";
+  let r87: Item = { count: 6 };
+  let n88 = word.len() + 88;
+  let b88 = word + "k";
+  let r88: Item = { count: 7 };
+  let n89 = word.len() + 89;
+  let b89 = word + "l";
+  let r89: Item = { count: 8 };
+  let n90 = word.len() + 90;
+  let b90 = word + "m";
+  let r90: Item = { count: 0 };
+  let n91 = word.len() + 91;
+  let b91 = word + "n";
+  let r91: Item = { count: 1 };
+  let n92 = word.len() + 92;
+  let b92 = word + "o";
+  let r92: Item = { count: 2 };
+  let n93 = word.len() + 93;
+  let b93 = word + "p";
+  let r93: Item = { count: 3 };
+  let n94 = word.len() + 94;
+  let b94 = word + "q";
+  let r94: Item = { count: 4 };
+  let n95 = word.len() + 95;
+  let b95 = word + "r";
+  let r95: Item = { count: 5 };
+  let n96 = word.len() + 96;
+  let b96 = word + "s";
+  let r96: Item = { count: 6 };
+  let n97 = word.len() + 97;
+  let b97 = word + "t";
+  let r97: Item = { count: 7 };
+  let n98 = word.len() + 98;
+  let b98 = word + "u";
+  let r98: Item = { count: 8 };
+  let n99 = word.len() + 99;
+  let b99 = word + "v";
+  let r99: Item = { count: 0 };
+  n0 + b0.len() + r0.count + n1 + b1.len() + r1.count + n2 + b2.len() + r2.count +
+    n3 + b3.len() + r3.count + n4 + b4.len() + r4.count + n5 + b5.len() + r5.count +
+    n6 + b6.len() + r6.count + n7 + b7.len() + r7.count + n8 + b8.len() + r8.count +
+    n9 + b9.len() + r9.count + n10 + b10.len() + r10.count + n11 + b11.len() + r11.count +
+    n12 + b12.len() + r12.count + n13 + b13.len() + r13.count + n14 + b14.len() + r14.count +
+    n15 + b15.len() + r15.count + n16 + b16.len() + r16.count + n17 + b17.len() + r17.count +
+    n18 + b18.len() + r18.count + n19 + b19.len() + r19.count + n20 + b20.len() + r20.count +
+    n21 + b21.len() + r21.count + n22 + b22.len() + r22.count + n23 + b23.len() + r23.count +
+    n24 + b24.len() + r24.count + n25 + b25.len() + r25.count + n26 + b26.len() + r26.count +
+    n27 + b27.len() + r27.count + n28 + b28.len() + r28.count + n29 + b29.len() + r29.count +
+    n30 + b30.len() + r30.count + n31 + b31.len() + r31.count + n32 + b32.len() + r32.count +
+    n33 + b33.len() + r33.count + n34 + b34.len() + r34.count + n35 + b35.len() + r35.count +
+    n36 + b36.len() + r36.count + n37 + b37.len() + r37.count + n38 + b38.len() + r38.count +
+    n39 + b39.len() + r39.count + n40 + b40.len() + r40.count + n41 + b41.len() + r41.count +
+    n42 + b42.len() + r42.count + n43 + b43.len() + r43.count + n44 + b44.len() + r44.count +
+    n45 + b45.len() + r45.count + n46 + b46.len() + r46.count + n47 + b47.len() + r47.count +
+    n48 + b48.len() + r48.count + n49 + b49.len() + r49.count + n50 + b50.len() + r50.count +
+    n51 + b51.len() + r51.count + n52 + b52.len() + r52.count + n53 + b53.len() + r53.count +
+    n54 + b54.len() + r54.count + n55 + b55.len() + r55.count + n56 + b56.len() + r56.count +
+    n57 + b57.len() + r57.count + n58 + b58.len() + r58.count + n59 + b59.len() + r59.count +
+    n60 + b60.len() + r60.count + n61 + b61.len() + r61.count + n62 + b62.len() + r62.count +
+    n63 + b63.len() + r63.count + n64 + b64.len() + r64.count + n65 + b65.len() + r65.count +
+    n66 + b66.len() + r66.count + n67 + b67.len() + r67.count + n68 + b68.len() + r68.count +
+    n69 + b69.len() + r69.count + n70 + b70.len() + r70.count + n71 + b71.len() + r71.count +
+    n72 + b72.len() + r72.count + n73 + b73.len() + r73.count + n74 + b74.len() + r74.count +
+    n75 + b75.len() + r75.count + n76 + b76.len() + r76.count + n77 + b77.len() + r77.count +
+    n78 + b78.len() + r78.count + n79 + b79.len() + r79.count + n80 + b80.len() + r80.count +
+    n81 + b81.len() + r81.count + n82 + b82.len() + r82.count + n83 + b83.len() + r83.count +
+    n84 + b84.len() + r84.count + n85 + b85.len() + r85.count + n86 + b86.len() + r86.count +
+    n87 + b87.len() + r87.count + n88 + b88.len() + r88.count + n89 + b89.len() + r89.count +
+    n90 + b90.len() + r90.count + n91 + b91.len() + r91.count + n92 + b92.len() + r92.count +
+    n93 + b93.len() + r93.count + n94 + b94.len() + r94.count + n95 + b95.len() + r95.count +
+    n96 + b96.len() + r96.count + n97 + b97.len() + r97.count + n98 + b98.len() + r98.count +
+    n99 + b99.len() + r99.count
+};
+mixed("jelly")

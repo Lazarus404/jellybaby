@@ -1,0 +1,12 @@
+// error: 3:3: the function returns I32, but this value is Bool [E0400]
+let f = fn(): I32 {
+  true
+};
+let g = fn(x: I32): I32 { x }; g(false);
+let a = 1;
+let h = fn(): Void {
+  let a = missing;
+  let b = a + true;
+  a = 2;
+};
+a + false

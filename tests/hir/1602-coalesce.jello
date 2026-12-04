@@ -1,0 +1,4 @@
+let pick = fn(a: ?I32, b: ?I32, c: I32): I32 { a ?? b ?? c };
+let keep = fn(a: ?Bytes, b: ?Bytes): ?Bytes { a ?? b };
+let plain = 5;
+pick(null, 2, 3) + (plain ?? 9)

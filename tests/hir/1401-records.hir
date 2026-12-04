@@ -1,0 +1,21 @@
+program
+  global g0 item: Item
+    tuple: Item
+      bytes "apples": bytes
+      i32 2: i32
+      i32 3: i32
+  expression
+    block: i32
+      const %0 record: Item
+        global g0: Item
+      field.set 1: i32
+        local %0: Item
+        add.wrap: i32
+          tuple.get 1: i32
+            local %0: Item
+          i32 4: i32
+  mul.wrap: i32
+    tuple.get 1: i32
+      global g0: Item
+    tuple.get 2: i32
+      global g0: Item

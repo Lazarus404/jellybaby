@@ -1,0 +1,77 @@
+import { run } from std.io.Command;
+import { makeDirs, writeText } from std.io.File;
+import { indexOf, startsWith } from std.core.Bytes;
+import { getEnv } from std.io.Env;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : "examples/chapter17";
+let compiler = "build/jb17.jlo";
+// The jlo_tool to assemble with, which JLO_TOOL overrides.
+let jloTool = getEnv("JLO_TOOL") == "" ? "jlo_tool" : getEnv("JLO_TOOL");
+let failed = false;
+
+let say = fn(text: Bytes): Void { writeText("/dev/stdout", text + "\n"); };
+
+let check = fn(ok: Bool, name: Bytes): Void {
+  say((ok ? "ok   " : "FAIL ") + name);
+  if (!ok) { failed = true; }
+};
+
+/* Returns the errors `file` gives with our compiler or jelloc, or else what it prints when run with
+ * `args`. */
+let result = fn(file: Bytes, ours: Bool, args: Array<Bytes>): Bytes {
+  let (built, _, err) = ours ? run(["jello", compiler, file, "--out", "build/check.jlo.txt"], [])
+    : run(["jelloc", file, "--out", "build/check.jlo"], []);
+  if (built != 0) { return err; }
+  let assemble = [jloTool, "asm", "build/check.jlo.txt", "-o", "build/check.jlo"];
+  let (assembled, _, asmErr) = ours ? run(assemble, []) : (0, "", "");
+  if (assembled != 0) { return asmErr; }
+  let command = ["jello", "build/check.jlo"];
+  for (word in args) { command.push(word); }
+  let (_, out, runErr) = run(command, []);
+  out + runErr
+};
+
+makeDirs("build");
+let (built, _, buildErr) = run(["jelloc", "src/chapter17/Main.jello", "--out", compiler], []);
+
+if (built != 0) {
+  writeText("/dev/stderr", buildErr);
+  System.exit(1);
+}
+
+// The calculator, split into modules, reads its input through support.Os.
+let calculator = dir + "/calculator/Main.jello";
+let input = [dir + "/calculator/input.txt"];
+let value = result(calculator, true, input);
+check((value == "53\n") && (value == result(calculator, false, input)), "calculator -> 53");
+
+// Each break-it case gives the same error in both compilers.
+for (file in [dir + "/cycle/Main.jello", dir + "/untyped.jello"]) {
+  let error = result(file, true, []);
+  check((error.indexOf("[E02") >= 0) && (error == result(file, false, [])), file);
+}
+
+// Forms jelloc accepts that JellyBaby leaves out, each with the error JellyBaby gives.
+let forms = [
+  ("import { readText } from std.io.File;\n1", "1:1: not in JellyBaby: imports from std"),
+  ("load { thing } from other;\n1", "1:1: not in JellyBaby: natives outside std"),
+];
+
+for (form in forms) {
+  let (source, message) = form;
+  writeText("build/check-form.jello", source + "\n");
+  let (_, _, err) = run(["jello", compiler, "build/check-form.jello"], []);
+  check(err.startsWith("build/check-form.jello:" + message + "\n"), message);
+}
+
+// The module the compiler reaches its files through compiles to the same typed tree as jelloc's.
+let os = "src/chapter17/support/Os.jello";
+let (ourStatus, ourTree, _) = run(["jello", compiler, os, "--hir"], []);
+let (_, theirTree, _) = run(["jelloc", os, "--hir"], []);
+check((ourStatus == 0) && (ourTree == theirTree), "Os.jello --hir");
+
+let (corpus, out, err) = run(["jelloc", "run", "scripts/Corpus.jello", "17", "--compiler",
+  "build/jb17.jlo"], []);
+writeText("/dev/stdout", out + err);
+if ((corpus != 0) || failed) { System.exit(1); }
+say("all checks ok");

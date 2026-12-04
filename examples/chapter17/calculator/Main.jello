@@ -1,0 +1,9 @@
+/** @file A calculator: reads a calculation from the file it is given, and prints its value. */
+
+import { arg, readFile, stdout } from support.Os;
+import { tokens } from calc.Lexer;
+import { parse } from calc.Parser;
+import { decimal, evaluate } from calc.Eval;
+
+let text = readFile(arg(0)) ?? "0";
+stdout(decimal(evaluate(parse(tokens(text)))) + "\n");

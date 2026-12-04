@@ -1,0 +1,3 @@
+// error: 2:1: duplicate variant A of E [E0302]
+enum E { A; A; }
+0

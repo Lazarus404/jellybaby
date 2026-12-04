@@ -1,0 +1,10 @@
+// error: 6:33: if branches must have the same type, not Dynamic and Bytes; a Dynamic value becomes Bytes only with `as Bytes` [E0400]
+let f = fn(c: Bool): I32 {
+  try {
+    throw 1;
+  } catch (e) {
+    let v = if (c) { e } else { "x" };
+    0
+  }
+};
+f(true)

@@ -1,0 +1,11 @@
+typedef Pair = { let left: I32; let right: I32; };
+
+// The else branch's record literal takes its type from the then branch.
+let flip = fn(p: Pair, swap: Bool): Pair {
+  let q = swap ? p : { left: p.right, right: p.left };
+  let r = if (q.left > 5) { q } else { { left: 0, right: q.right } };
+  r
+};
+let kept = flip({ left: 3, right: 9 }, false);
+let zeroed = flip({ left: 3, right: 9 }, true);
+kept.left * 1000 + kept.right * 100 + zeroed.left * 10 + zeroed.right

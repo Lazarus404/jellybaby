@@ -1,0 +1,2 @@
+// error: 2:1: cannot index I32 [E0807]
+1[0]

@@ -1,0 +1,98 @@
+package frontend.semantics;
+
+/** @file The nullable locals known to be present at the point the checker has reached. */
+
+/* Each known local is kept as its id times two, plus one if it can be assigned, since a loop keeps
+ * only those that cannot. */
+let _known: Array<I32> = [];
+// Every assignment to a nullable local, by id, in checking order.
+let _assigned: Array<I32> = [];
+
+let _find = fn(id: I32): I32 {
+  let i = 0;
+  while ((i < _known.len()) && (_known[i] / 2 != id)) { i++; }
+  (i < _known.len()) ? i : -1
+};
+
+let _copy = fn(items: Array<I32>): Array<I32> {
+  let copy: Array<I32> = [];
+  let i = 0;
+
+  while (i < items.len()) {
+    copy.push(items[i]);
+    i++;
+  }
+  copy
+};
+
+// Whether local `id` is known to be present here.
+export let isNarrowed = fn(id: I32): Bool { _find(id) >= 0 };
+
+// Records that local `id`, which can be assigned if `mutable`, is present from here on.
+export let narrow = fn(id: I32, mutable: Bool): Void {
+  if (_find(id) < 0) { _known.push(id * 2 + (mutable ? 1 : 0)); }
+};
+
+// Records an assignment to local `id`: a value known to be present narrows it, and any other not.
+export let assignLocal = fn(id: I32, present: Bool): Void {
+  _assigned.push(id);
+  let found = _find(id);
+
+  if (present) {
+    narrow(id, true);
+  } else if (found >= 0) {
+    _known[found] = _known[_known.len() - 1];
+    _known.pop();
+  }
+};
+
+// Returns a copy of what is known here, to restore or keep later.
+export let narrowings = fn(): Array<I32> { _copy(_known) };
+
+export let setNarrowings = fn(known: Array<I32>): Void { _known = _copy(known); };
+
+// After code that may not have run, keeps only what is still known and was known `before` it.
+export let keepNarrowings = fn(before: Array<I32>): Void {
+  if (_known.len() == 0) { return; }
+  let kept: Array<I32> = [];
+  let i = 0;
+
+  while (i < _known.len()) {
+    let j = 0;
+    while ((j < before.len()) && (before[j] != _known[i])) { j++; }
+    if (j < before.len()) { kept.push(_known[i]); }
+    i++;
+  }
+  _known = kept;
+};
+
+// Marks the point in the log of assignments where a loop or a `try` body begins.
+export let assignmentMark = fn(): I32 { _assigned.len() };
+
+/* Enters a loop body, where an earlier iteration may have assigned any local that can be, and
+ * returns the point in the log of assignments where it begins. */
+export let enterLoop = fn(): I32 {
+  let kept: Array<I32> = [];
+  let i = 0;
+
+  while (i < _known.len()) {
+    if (_known[i] % 2 == 0) { kept.push(_known[i]); }
+    i++;
+  }
+  _known = kept;
+  assignmentMark()
+};
+
+/* Leaves code that may have stopped anywhere, or not run at all: a loop, or a `try` body. What
+ * was known `before` it stays known, unless the code assigned it since `start`. */
+export let leaveLoop = fn(before: Array<I32>, start: I32): Void {
+  _known = [];
+  let i = 0;
+
+  while (i < before.len()) {
+    let j = start;
+    while ((j < _assigned.len()) && (_assigned[j] != before[i] / 2)) { j++; }
+    if (j == _assigned.len()) { _known.push(before[i]); }
+    i++;
+  }
+};

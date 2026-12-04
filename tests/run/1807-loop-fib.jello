@@ -1,0 +1,15 @@
+// Fibonacci by a loop: few values, so the allocator reuses registers rather than spilling.
+let fib = fn(n: I32): I32 {
+  let a = 0;
+  let b = 1;
+  let i = 0;
+
+  while (i < n) {
+    let next = a + b;
+    a = b;
+    b = next;
+    i++;
+  }
+  a
+};
+fib(20)

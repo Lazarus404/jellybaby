@@ -1,0 +1,2 @@
+let bad = fn(): Bytes { "abc".slice(2, 2) };
+bad()

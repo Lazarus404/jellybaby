@@ -1,0 +1,18 @@
+let text = fn(n: I32): Bytes {
+  if (n < 0) { return "-" + text(-n); }
+  let digits = "0123456789";
+  if (n < 10) { return digits.slice(n, 1); }
+  text(n / 10) + digits.slice(n % 10, 1)
+};
+let deepest = fn(n: I32): I32 {
+  if (n < 0) { throw "negative"; }
+  n
+};
+let middle = fn(n: I32): I32 { deepest(n) + 1 };
+let rethrow = fn(n: I32): I32 {
+  try { middle(n) } catch (e) { throw e; }
+};
+let top = fn(n: I32): Bytes {
+  try { text(rethrow(n)) } catch (e) { "caught " + (e as Bytes) }
+};
+top(4) + " " + top(-1)

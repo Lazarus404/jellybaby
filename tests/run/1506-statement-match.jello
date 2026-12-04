@@ -1,0 +1,17 @@
+enum E { A(value: I32); B; C; }
+let total = 0;
+let add = fn(e: E, f: E): Void {
+  match (e) {
+    A(value) => match (f) {
+      A(other) => { total += value * other; },
+      _ => null,
+    },
+    B => { total += 100; },
+    _ => null,
+  };
+};
+add(E.A(3), E.A(4));
+add(E.A(3), E.B);
+add(E.B, E.C);
+add(E.C, E.C);
+total

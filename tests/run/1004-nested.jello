@@ -1,0 +1,9 @@
+let nested = fn(value: I32, enabled: Bool): () -> I32 {
+  let add1 = fn(number: I32): I32 { number + 1 };
+
+  let middle = fn(): () -> I32 {
+    fn(): I32 { enabled ? add1(value) : 0 }
+  };
+  middle()
+};
+nested(37, true)()

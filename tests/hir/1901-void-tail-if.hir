@@ -1,0 +1,62 @@
+program
+  fn @1 one(%0 x: bool) -> null
+    if
+      condition
+        local %0: bool
+      then
+        expression
+          call.native std.file_write: bool
+            bytes "/dev/stdout": bytes
+            bytes "one ": bytes
+    tail
+      null: null
+  fn @2 two(%1 x: bool) -> null
+    if
+      condition
+        local %1: bool
+      then
+        expression
+          call.native std.file_write: bool
+            bytes "/dev/stdout": bytes
+            bytes "two ": bytes
+      else
+        expression
+          call.native std.file_write: bool
+            bytes "/dev/stdout": bytes
+            bytes "no ": bytes
+    tail
+      null: null
+  fn @3 chain(%2 n: i32) -> null
+    if
+      condition
+        eq.i32: bool
+          local %2: i32
+          i32 0: i32
+      then
+        expression
+          call.native std.file_write: bool
+            bytes "/dev/stdout": bytes
+            bytes "zero\n": bytes
+      else
+        if
+          condition
+            eq.i32: bool
+              local %2: i32
+              i32 1: i32
+          then
+            expression
+              call.native std.file_write: bool
+                bytes "/dev/stdout": bytes
+                bytes "one\n": bytes
+    tail
+      null: null
+  expression
+    call @1: null
+      bool true: bool
+  expression
+    call @2: null
+      bool false: bool
+  expression
+    call @3: null
+      i32 1: i32
+  null: null

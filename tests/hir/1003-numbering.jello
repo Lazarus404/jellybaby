@@ -1,0 +1,3 @@
+let first = fn(): I32 { 1 };
+let second = fn(): () -> I32 { fn(): I32 { first() } };
+second()()

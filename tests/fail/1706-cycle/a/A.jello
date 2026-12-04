@@ -1,0 +1,4 @@
+package a;
+
+import { y } from a.B;
+export let x = 1;

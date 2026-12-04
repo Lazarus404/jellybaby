@@ -1,0 +1,6 @@
+package shapes;
+
+import { origin } from shapes.Point;
+import type { Point } from shapes.Point;
+
+export let area = fn(p: Point): I32 { (p.x - origin.x) * (p.y - origin.y) };

@@ -1,0 +1,11 @@
+let counter = fn(): () -> I32 {
+  let count = 0;
+  fn(): I32 {
+    count++;
+    count
+  }
+};
+let c = counter();
+c();
+c();
+c()

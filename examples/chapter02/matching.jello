@@ -1,0 +1,15 @@
+let name = fn(n: I32): Bytes {
+  match (n) {
+    0 => "zero",
+    1 => "one",
+    _ => "many",
+  }
+};
+let kind = fn(c: I32): Bytes {
+  match (c) {
+    "a".code => "letter a",
+    " ".code => "space",
+    _ => "something else",
+  }
+};
+`${name(0)} ${name(1)} ${name(7)} | ${kind("a".code)} ${kind(32)} ${kind("z".code)}`

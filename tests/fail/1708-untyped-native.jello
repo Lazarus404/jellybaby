@@ -1,0 +1,4 @@
+// error: 4:1: native args_count needs a typed binding first: let f: (Bytes) -> I32 = args_count; [E0213]
+load { args_count } from std;
+
+args_count()

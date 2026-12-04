@@ -1,0 +1,7 @@
+import { area } from shapes.Area;
+import { origin } from shapes.Point;
+import type { Point } from shapes.Point;
+
+// An exported function, a global and a typedef, each from another module.
+let corner: Point = { x: 3, y: 4 };
+area(corner) + origin.x

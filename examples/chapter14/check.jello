@@ -1,0 +1,71 @@
+import { run } from std.io.Command;
+import { makeDirs, writeText } from std.io.File;
+import { indexOf, startsWith } from std.core.Bytes;
+import { getEnv } from std.io.Env;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : "examples/chapter14";
+let compiler = "build/jb14.jlo";
+// The jlo_tool to assemble with, which JLO_TOOL overrides.
+let jloTool = getEnv("JLO_TOOL") == "" ? "jlo_tool" : getEnv("JLO_TOOL");
+let failed = false;
+
+let say = fn(text: Bytes): Void { writeText("/dev/stdout", text + "\n"); };
+
+let check = fn(ok: Bool, name: Bytes): Void {
+  say((ok ? "ok   " : "FAIL ") + name);
+  if (!ok) { failed = true; }
+};
+
+// Returns what running `module` prints, with a trap's function and pc left out.
+let ran = fn(module: Bytes): Bytes {
+  let (_, out, err) = run(["jello", module], []);
+  let at = err.indexOf(" in function ");
+  let lineEnd = err.indexOf("\n");
+  out + (at < 0 ? err : err.slice(0, at) + err.slice(lineEnd, err.len() - lineEnd))
+};
+
+// Returns the errors `file` gives with our compiler or jelloc, or else what it prints when run.
+let result = fn(file: Bytes, ours: Bool): Bytes {
+  let (built, _, err) = ours ? run(["jello", compiler, file, "--out", "build/check.jlo.txt"], [])
+    : run(["jelloc", file, "--out", "build/reference.jlo"], []);
+  if (built != 0) { return err; }
+  if (!ours) { return ran("build/reference.jlo"); }
+  let assemble = [jloTool, "asm", "build/check.jlo.txt", "-o", "build/check.jlo"];
+  let (assembled, _, asmErr) = run(assemble, []);
+  assembled == 0 ? ran("build/check.jlo") : asmErr
+};
+
+makeDirs("build");
+let (built, _, buildErr) = run(["jelloc", "src/chapter14/Main.jello", "--out", compiler], []);
+
+if (built != 0) {
+  writeText("/dev/stderr", buildErr);
+  System.exit(1);
+}
+
+for (name in ["inventory", "missing"]) {
+  let file = dir + "/" + name + ".jello";
+  check(result(file, true) == result(file, false), name);
+}
+
+// Forms jelloc accepts that JellyBaby leaves out or does not support yet, with the error given.
+let forms = [
+  ("let r = { a: 1 };", "1:9: not in JellyBaby: a record literal without a record type"),
+  ("let n: I32 = { a: 1 };", "1:14: not in JellyBaby: a record literal without a record type"),
+  ("typedef P = { let x: I32; };\nlet p: P = { x: 1 };\np == p", "3:1: not in JellyBaby: == on P"),
+  ("typedef P = { let x: I32; };\nlet p: P = { x: 1 };\np", "3:1: not in JellyBaby: a program value of type P"),
+  ("typedef P = { let x: I32; };\nlet mk = fn(): P { { x: 1 } };\nlet c = true;\nlet p = c ? mk() : { x: 2 };\np.x",
+    "4:20: not supported yet: a record literal typed by another branch"),
+];
+
+for (form in forms) {
+  let (source, message) = form;
+  writeText("build/check-form.jello", source + "\n");
+  let (_, _, err) = run(["jello", compiler, "build/check-form.jello"], []);
+  check(err.startsWith("build/check-form.jello:" + message + "\n"), message);
+}
+
+let (corpus, out, err) = run(["jelloc", "run", "scripts/Corpus.jello", "14"], []);
+writeText("/dev/stdout", out + err);
+if ((corpus != 0) || failed) { System.exit(1); }
+say("all checks ok");

@@ -1,0 +1,23 @@
+program
+  fn @1 empty() -> null
+    tail
+      null: null
+  fn @2 direct() -> i32
+    return
+      i32 1: i32
+  fn @3 branches(%0 b: bool) -> i32
+    if
+      condition
+        local %0: bool
+      then
+        return
+          i32 2: i32
+      else
+        return
+          i32 3: i32
+  expression
+    call @1: null
+  add.wrap: i32
+    call @2: i32
+    call @3: i32
+      bool true: bool

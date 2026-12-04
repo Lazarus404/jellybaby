@@ -1,0 +1,2 @@
+let code = "x".code;
+match (code) { "x".code => 1, "y".code => 2, _ => 3, }

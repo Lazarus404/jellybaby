@@ -1,0 +1,4 @@
+// error: 4:3: wrong indirect call argument type: the parameter is I32, but this argument is Bool [E0400]
+let f = fn(value: I32): I32 { value };
+let g = f;
+g(true)

@@ -1,0 +1,3 @@
+let x: I32 = "a";
+let y = z;
+x

@@ -1,0 +1,8 @@
+enum Shape { Rect(w: I32, h: I32); Circle(r: I32); Dot; }
+let s = Shape.Rect(2, 3);
+let area = match (s) {
+  Rect(w, h) => w * h,
+  Circle(r) => { let d = r * 2; d * r },
+  Dot => 0,
+};
+area

@@ -1,0 +1,9 @@
+enum Shape { Rect(w: I32, h: I32); Circle(r: I32); Dot; }
+let s = Shape.Circle(5);
+let n = 0;
+match (s) {
+  Rect(w, _) => { n = w; },
+  Circle(r) => match (r) { 5 => { n = 50; }, _ => null },
+  Dot => null,
+};
+n

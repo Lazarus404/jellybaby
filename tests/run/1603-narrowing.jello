@@ -1,0 +1,28 @@
+let text = fn(n: I32): Bytes {
+  if (n < 0) { return "-" + text(-n); }
+  let digits = "0123456789";
+  if (n < 10) { return digits.slice(n, 1); }
+  text(n / 10) + digits.slice(n % 10, 1)
+};
+let rules = fn(a: ?I32, b: ?I32): I32 {
+  let total = 0;
+  if (a != null) { total += a; } else { total += 1; }
+  if (a == null) { total += 100; } else { total += a; }
+  total += (b == null) ? 0 : b;
+  if ((a != null) && (a > 1)) { total += 1000; }
+  if ((b == null) || (b > 1)) { total += 10000; }
+  if (b == null) { return total; }
+  total += b * 2;
+  let c: ?I32 = 5;
+  total += c;
+  c = 7;
+  total += c;
+  let d: ?I32 = b;
+
+  while (d != null) {
+    total += d;
+    d = null;
+  }
+  total
+};
+text(rules(3, 4)) + " " + text(rules(null, null))

@@ -1,0 +1,2 @@
+// error: 2:1: unknown member: len [E0800]
+"x".len

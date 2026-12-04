@@ -1,0 +1,3 @@
+enum Shape { Point; Circle(radius: I32); Box(width: I32, height: I32); }
+let area = fn(shape: Shape): I32 { match (shape) { Point => 0, Circle(radius) => radius * radius, Box(width, height) => width * height, } };
+area(Shape.Point) + area(Shape.Circle(3)) + area(Shape.Box(2, 4))

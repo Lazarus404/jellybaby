@@ -1,0 +1,44 @@
+program
+  fn @1 t(%0 n: i32) -> i32
+    expression
+      global.set g0: i32
+        add.wrap: i32
+          mul.wrap: i32
+            global g0: i32
+            i32 10: i32
+          local %0: i32
+    tail
+      local %0: i32
+  global g0 state: i32
+    i32 0: i32
+  global g1 p: P
+    block: P
+      const %1 c: i32
+        call @1: i32
+          i32 3: i32
+      const %2 a: i32
+        call @1: i32
+          i32 1: i32
+      const %3 b: i32
+        call @1: i32
+          i32 2: i32
+      tuple: P
+        local %2: i32
+        local %3: i32
+        local %1: i32
+  add.wrap: i32
+    add.wrap: i32
+      add.wrap: i32
+        mul.wrap: i32
+          global g0: i32
+          i32 1000: i32
+        mul.wrap: i32
+          tuple.get 0: i32
+            global g1: P
+          i32 100: i32
+      mul.wrap: i32
+        tuple.get 1: i32
+          global g1: P
+        i32 10: i32
+    tuple.get 2: i32
+      global g1: P

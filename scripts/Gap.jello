@@ -1,0 +1,158 @@
+import { run } from std.io.Command;
+import { exists, makeDirs, readText } from std.io.File;
+import { indexOf, indexOfFrom, split, startsWith } from std.core.Bytes;
+import { firstDifference, jloTool, line, rest, say } from Runs;
+
+/* Checks how far chapter N's compiler, the first argument, is from compiling itself. It builds the
+ * compiler with jelloc, then has it check its own source. While that fails, it lists the
+ * diagnostics, grouped by message, and stops. Otherwise it compares the compiler's typed tree of
+ * itself with jelloc's, compiles itself and assembles the result, and counts its lines against
+ * their budgets. It exits with 0 only if every step passes. */
+
+let chapter = List.len(System.args) == 0 ? "21" : List.head(System.args);
+let source = "src/chapter" + chapter;
+let main = source + "/Main.jello";
+let compiler = "build/jb" + chapter + ".jlo";
+let ok = true;
+
+let fail = fn(text: Bytes): Void {
+  say(text);
+  System.exit(1);
+};
+
+makeDirs("build");
+let (built, _, buildErr) = run(["jelloc", main, "--out", compiler], []);
+if (built != 0) { fail("build: " + line(buildErr)); }
+
+/* Returns diagnostic `header`, `path:line:column: message`, without its place or anything quoted
+ * in backticks, so that diagnostics about different names group together. */
+let groupOf = fn(header: Bytes): Bytes {
+  let message = rest(header, header.indexOf(": ") + 2);
+  let parts = message.split("`");
+  let group = "";
+  let i = 0;
+
+  while (i < parts.len()) {
+    group += (i % 2 == 0) ? parts[i] : "`…`";
+    i++;
+  }
+  group
+};
+
+// Lists the diagnostics in `err`, grouped by message, with each group's count and first site.
+let listGaps = fn(err: Bytes): Void {
+  let groups: Array<Bytes> = [];
+  let counts: Array<I32> = [];
+  let sites: Array<Bytes> = [];
+  let module = "";
+
+  for (text in err.split("\n")) {
+    let place = text.indexOf(".jello:");
+    if ((place < 0) || (text.indexOf(": note: ") >= 0) || text.startsWith(" ")) { continue; }
+    let group = groupOf(text);
+    let site = text.slice(0, text.indexOfFrom(": ", place));
+    module = site.slice(0, place + 6);
+    let i = 0;
+    while ((i < groups.len()) && (groups[i] != group)) { i++; }
+
+    if (i == groups.len()) {
+      groups.push(group);
+      counts.push(0);
+      sites.push(site);
+    }
+    counts[i] = counts[i] + 1;
+  }
+  let i = 0;
+
+  while (i < groups.len()) {
+    say(Std.string(counts[i]) + " x " + groups[i] + "\n    first at " + sites[i]);
+    i++;
+  }
+  if (err.indexOf("stopped after 20 errors") >= 0) { say("(stopped after 20 errors)"); }
+  say("module: " + module);
+};
+
+let (checked, hir, checkErr) = run(["jello", compiler, main, "--hir"], []);
+
+if (checked != 0) {
+  listGaps(checkErr);
+  System.exit(1);
+}
+let (_, oracle, _) = run(["jelloc", main, "--hir"], []);
+let difference = firstDifference(hir, "ours  ", oracle, "jelloc");
+say(difference == "" ? "hir: identical" : "hir: differs at " + difference);
+if (difference != "") { ok = false; }
+
+let text = "build/gap" + chapter + ".jlo.txt";
+let module = "build/gap" + chapter + ".jlo";
+let (compiled, _, compileErr) = run(["jello", compiler, main, "--out", text], []);
+let (assembled, _, asmErr) = compiled == 0 ? run([jloTool(), "asm", text, "-o", module], [])
+  : (1, "", compileErr);
+
+if (assembled == 0) {
+  say("module: " + Std.string(readText(module).len()) + " bytes");
+} else {
+  say("module: " + line(asmErr));
+  ok = false;
+}
+
+// Returns the lines of code in `path`: those that are not blank and not only comment.
+let codeLines = fn(path: Bytes): I32 {
+  if (!exists(path)) { return 0; }
+  let count = 0;
+  let inComment = false;
+
+  for (raw in readText(path).split("\n")) {
+    let text = raw.trim();
+
+    if (inComment) {
+      inComment = text.indexOf("*/") < 0;
+    } else if (text.startsWith("/*")) {
+      inComment = text.indexOf("*/") < 0;
+    } else if ((text != "") && !text.startsWith("//")) {
+      count++;
+    }
+  }
+  count
+};
+
+// Each module of the compiler, its files, and its budget of code lines.
+let budgets = [
+  ("Main", ["Main"], 108),
+  ("Os + Text", ["support/Os", "support/Text"], 110),
+  ("Source", ["frontend/syntax/Source"], 105),
+  ("Tokens + Lexer", ["frontend/syntax/Tokens", "frontend/syntax/Lexer"], 225),
+  ("Ast + Parser + PrintAst", ["frontend/syntax/Ast", "frontend/syntax/Parser",
+    "frontend/syntax/PrintAst"], 885),
+  ("Types + Scope", ["frontend/semantics/Types", "frontend/semantics/Scope"], 265),
+  ("Patterns + Narrowing", ["frontend/semantics/Patterns", "frontend/semantics/Narrowing"], 250),
+  ("TypeCheck", ["frontend/semantics/TypeCheck"], 1680),
+  ("Hir + Print", ["frontend/hir/Hir", "frontend/hir/Print"], 280),
+  ("Model + Lower + Print", ["ir/Model", "ir/Lower", "ir/Print"], 800),
+  ("Emit", ["backend/jello/Emit"], 350),
+  ("Modules", ["frontend/semantics/Modules"], 135),
+  ("Allocate", ["backend/jello/Allocate"], 290),
+];
+let limit = 5500;
+let total = 0;
+
+let padded = fn(text: Bytes, width: I32): Bytes {
+  let out = text;
+  while (out.len() < width) { out += " "; }
+  out
+};
+
+for ((name, files, budget) in budgets) {
+  let lines = 0;
+  for (file in files) { lines += codeLines(source + "/" + file + ".jello"); }
+  total += lines;
+  // A module more than a quarter over its budget is marked.
+  let over = lines * 4 > budget * 5;
+  if (over) { ok = false; }
+  say(padded(name, 26) + padded(Std.string(lines), 6) + "of " + Std.string(budget)
+    + (over ? "  OVER" : ""));
+}
+say(padded("total", 26) + padded(Std.string(total), 6) + "of " + Std.string(limit)
+  + (total > limit ? "  OVER" : ""));
+if (total > limit) { ok = false; }
+System.exit(ok ? 0 : 1);

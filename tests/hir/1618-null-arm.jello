@@ -1,0 +1,11 @@
+enum Op { Neg; Not; }
+
+let half = fn(n: I32): ?I32 { (n % 2 == 0) ? n / 2 : null };
+let quiet = fn(): Void { };
+
+let f = fn(op: Op, c: Bool): I32 {
+  let inner = match (op) { Neg => half(4), _ => null };
+  let other = c ? 1 : { quiet() };
+  (inner ?? 0) + (other ?? 0)
+};
+f(Op.Not, false)

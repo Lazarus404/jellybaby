@@ -1,0 +1,2 @@
+let f = fn(): I32 { let x: ?I32 = null; x + 1 };
+f()

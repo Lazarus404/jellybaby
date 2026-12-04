@@ -1,0 +1,4 @@
+typedef Node = { let name: Bytes; let next: ?Bytes; let size: ?I32; };
+let measure = fn(text: Bytes): I32 { text.len() };
+let node: Node = { name: "a", next: "bcd", size: 4 };
+measure(node.next) + node.size

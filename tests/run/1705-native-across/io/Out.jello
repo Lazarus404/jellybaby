@@ -1,0 +1,7 @@
+package io;
+
+load { file_write } from std;
+
+// A native binding, exported and called from another module.
+let _write: (Bytes, Bytes) -> Bool = file_write;
+export let say = fn(text: Bytes): Void { _write("/dev/stdout", text); };

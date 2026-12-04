@@ -1,0 +1,9 @@
+let intText = fn(n: I32): Bytes { n < 10 ? "0123456789".slice(n, 1) : intText(n / 10) + "0123456789".slice(n % 10, 1) };
+let out = "";
+let i = 1;
+
+while (i <= 15) {
+  out += (i % 15 == 0 ? "FizzBuzz" : i % 3 == 0 ? "Fizz" : i % 5 == 0 ? "Buzz" : intText(i)) + "\n";
+  i++;
+}
+out

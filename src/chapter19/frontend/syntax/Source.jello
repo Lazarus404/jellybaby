@@ -1,0 +1,148 @@
+package frontend.syntax;
+
+/** @file The files being compiled, positions in them, and diagnostics that quote them. */
+
+import { intText, join } from support.Text;
+
+/* A file being compiled. Every file has its own range of one offset space, which starts at its
+ * base, so a single offset names a byte of one file. */
+typedef Source = {
+  let text: Bytes;
+  let base: I32;
+  // Where each line starts, as offsets.
+  let lineStarts: Array<I32>;
+};
+let _sources: Array<Source> = [];
+// The paths of the files, in the same order.
+export let sourcePaths: Array<Bytes> = [];
+// The base of the next file, one past the end of the last.
+let _nextBase = 0;
+
+// Where the last error made by `errorAt` is, so that a report can be placed in order.
+let _lastAt = 0;
+
+// A reported error, where it is, and its text.
+typedef Diagnostic = {
+  let at: I32;
+  let text: Bytes;
+};
+// The errors reported, in order of position. Reporting stops at 20.
+let _diagnostics: Array<Diagnostic> = [];
+
+/* Adds `text`, read from `path`, to the files that positions and diagnostics refer to, and returns
+ * its base. A file starts one past the end of the file before it. */
+export let addSource = fn(path: Bytes, text: Bytes): I32 {
+  let base = _nextBase;
+  _nextBase += text.len() + 1;
+  let starts = [base];
+  let i = 0;
+
+  while (i < text.len()) {
+    if (text.get(i) == "\n".code) { starts.push(base + i + 1); }
+    i++;
+  }
+  _sources.push({ text: text, base: base, lineStarts: starts });
+  sourcePaths.push(path);
+  base
+};
+
+// Returns the index of the file that holds byte `offset`, in the order the files were added.
+export let fileOf = fn(offset: I32): I32 {
+  let i = _sources.len() - 1;
+  while ((i > 0) && (_sources[i].base > offset)) { i--; }
+  i
+};
+
+// Checks whether byte `c` starts a character, rather than continuing a UTF-8 one.
+let _startsChar = fn(c: I32): Bool { (c < 128) || (c >= 192) };
+
+// Returns the 1-based line of byte `offset`, by binary search of its file's line starts.
+export let lineOf = fn(offset: I32): I32 {
+  let starts = _sources[fileOf(offset)].lineStarts;
+  let low = 0;
+  let high = starts.len();
+
+  while (high - low > 1) {
+    let middle = (low + high) / 2;
+    if (starts[middle] <= offset) { low = middle; } else { high = middle; }
+  }
+  low + 1
+};
+
+export let columnOf = fn(offset: I32): I32 {
+  let source = _sources[fileOf(offset)];
+  let column = 1;
+  let i = source.lineStarts[lineOf(offset) - 1];
+
+  while (i < offset) {
+    if (_startsChar(source.text.get(i - source.base))) { column++; }
+    i++;
+  }
+  column
+};
+
+/* Records `diagnostic`, the last error made, in order of position. One that repeats an error
+ * already recorded, or that comes after the 20th, is dropped. */
+export let report = fn(diagnostic: Bytes): Void {
+  let i = 0;
+  while ((i < _diagnostics.len()) && (_diagnostics[i].text != diagnostic)) { i++; }
+  if ((i < _diagnostics.len()) || (_diagnostics.len() == 20)) { return; }
+  let entry: Diagnostic = { at: _lastAt, text: diagnostic };
+  _diagnostics.push(entry);
+  i = _diagnostics.len() - 1;
+
+  while ((i > 0) && (_diagnostics[i - 1].at > entry.at)) {
+    _diagnostics[i] = _diagnostics[i - 1];
+    i--;
+  }
+  _diagnostics[i] = entry;
+};
+
+// Adds to `diagnostic`, the last error made, a note at `at`, unless that is on the error's line.
+export let noted = fn(diagnostic: Bytes, at: I32, note: Bytes): Bytes {
+  if ((fileOf(at) == fileOf(_lastAt)) && (lineOf(at) == lineOf(_lastAt))) { return diagnostic; }
+  diagnostic + "\n" + _quote(at, "note: " + note)
+};
+
+export let hasErrors = fn(): Bool { _diagnostics.len() > 0 };
+
+// Returns the errors reported, one per line, and says so if reporting stopped.
+export let flush = fn(): Bytes {
+  let out: Array<Bytes> = [];
+  let i = 0;
+
+  while (i < _diagnostics.len()) {
+    out.push(_diagnostics[i].text + "\n");
+    i++;
+  }
+  if (_diagnostics.len() == 20) { out.push("stopped after 20 errors\n"); }
+  join(out)
+};
+
+/* Returns `message` placed at byte `offset`: `path:line:column: message`, then the line that
+ * holds the byte, then a caret under it. The column counts characters, so a tab counts as one,
+ * and the caret's line copies each tab before it so that it lines up in a terminal. */
+let _quote = fn(offset: I32, message: Bytes): Bytes {
+  let source = _sources[fileOf(offset)];
+  let text = source.text;
+  let line = lineOf(offset);
+  let start = source.lineStarts[line - 1] - source.base;
+  let end = line < source.lineStarts.len() ? source.lineStarts[line] - source.base - 1 : text.len();
+
+  let caret: Array<Bytes> = [];
+  let i = start;
+
+  while (i < offset - source.base) {
+    if (_startsChar(text.get(i))) { caret.push((text.get(i) == "\t".code) ? "\t" : " "); }
+    i++;
+  }
+  caret.push("^");
+  sourcePaths[fileOf(offset)] + ":" + intText(line) + ":" + intText(columnOf(offset)) + ": "
+    + message + "\n" + text.slice(start, end - start) + "\n" + join(caret)
+};
+
+// Returns the diagnostic for error `code` at byte `offset`, ready to throw, and records its place.
+export let errorAt = fn(offset: I32, code: Bytes, message: Bytes): Bytes {
+  _lastAt = offset;
+  _quote(offset, message + ((code == "") ? "" : " [" + code + "]"))
+};

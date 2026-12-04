@@ -1,0 +1,57 @@
+import { run } from std.io.Command;
+import { makeDirs, writeText } from std.io.File;
+import { indexOf } from std.core.Bytes;
+import { getEnv } from std.io.Env;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : "examples/chapter21";
+let compiler = "build/jb21.jlo";
+// The jlo_tool to assemble with, which JLO_TOOL overrides.
+let jloTool = getEnv("JLO_TOOL") == "" ? "jlo_tool" : getEnv("JLO_TOOL");
+let failed = false;
+
+let say = fn(text: Bytes): Void { writeText("/dev/stdout", text + "\n"); };
+
+let check = fn(ok: Bool, name: Bytes): Void {
+  say((ok ? "ok   " : "FAIL ") + name);
+  if (!ok) { failed = true; }
+};
+
+// Returns what chapter 21's compiler and jelloc say of `file`: their errors, or what it prints.
+let results = fn(file: Bytes): Tuple<Bytes, Bytes> {
+  let (built, _, err) = run(["jello", compiler, file, "--out", "build/check.jlo.txt"], []);
+  let (_, _, asmErr) = built == 0
+    ? run([jloTool, "asm", "build/check.jlo.txt", "-o", "build/check.jlo"], []) : (1, "", err);
+  let (_, out, _) = run([jloTool, "run", "--print", "build/check.jlo"], []);
+  let (theirs, theirOut, theirErr) = run(["jelloc", "run", file], []);
+  (built == 0 ? out + asmErr : err, theirs == 0 ? theirOut : theirErr)
+};
+
+makeDirs("build");
+let (built, _, buildErr) = run(["jelloc", "src/chapter21/Main.jello", "--out", compiler], []);
+
+if (built != 0) {
+  writeText("/dev/stderr", buildErr);
+  System.exit(1);
+}
+
+// The pipeline prints the same, written with |> or without, through both compilers.
+let (before, beforeTheirs) = results(dir + "/before.jello");
+let (after, afterTheirs) = results(dir + "/after.jello");
+say(after);
+check((before == after) && (before == beforeTheirs) && (after == afterTheirs), "pipeline");
+
+// Each break-it case gives the same error in both compilers.
+for (case in [("not-a-call", "[E0413]"), ("topic-outside", "[E0106]")]) {
+  let (name, code) = case;
+  let (ours, theirs) = results(dir + "/" + name + ".jello");
+  check((ours == theirs) && (ours.indexOf(code) > 0), name + " " + code);
+}
+
+for (script in [["scripts/Gap.jello", "21"], ["scripts/Bootstrap.jello", "21"]]) {
+  let (status, out, err) = run(["jelloc", "run", script[0], script[1]], []);
+  say(out + err);
+  check(status == 0, script[0]);
+}
+
+if (failed) { System.exit(1); }
+say("all checks ok");

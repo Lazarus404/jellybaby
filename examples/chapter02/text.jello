@@ -1,0 +1,7 @@
+let word = "Jello";
+let first = word.get(0);
+let shout = word + "!";
+let part = word.slice(1, 3);
+let isJ = first == "J".code;
+let tab = "a\tb";
+`${word.len()} ${first} ${shout} ${part} ${isJ} ${tab.len()} ${"café".len()}`

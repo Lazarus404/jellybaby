@@ -1,0 +1,220 @@
+package frontend.semantics;
+
+/** @file The types a value can have, and how they are named. */
+
+import type { TypeExpr } from frontend.syntax.Ast;
+import { errorAt } from frontend.syntax.Source;
+import { intText } from support.Text;
+
+export enum Type {
+  I32; Bool; Bytes; Null; Function(params: Array<Type>, result: Type);
+  Dynamic; Optional(inner: Type); Array(element: Type); Record(id: I32); Enum(id: I32);
+}
+
+export typedef Member = {
+  let name: Bytes;
+  let ty: Type;
+};
+
+export typedef Case = {
+  let name: Bytes;
+  let fields: Array<Member>;
+};
+
+// A declared type: a record, which has fields, or an enum, which has cases.
+export typedef Nominal = {
+  let name: Bytes;
+  let at: I32;
+  let isEnum: Bool;
+  let fields: Array<Member>;
+  let cases: Array<Case>;
+};
+let _nominals: Array<Nominal> = [];
+
+// The names of jelloc's builtin types, which no declared type may take.
+let _builtins = [
+  "I32", "I64", "I8", "I16", "U8", "U16", "U32", "U64", "F16", "F32", "F64", "Bool", "Bytes",
+  "Dynamic", "Null",
+];
+
+// Returns the id of the declared type `name`, or -1.
+export let nominalNamed = fn(name: Bytes): I32 {
+  let i = 0;
+  while ((i < _nominals.len()) && (_nominals[i].name != name)) { i++; }
+  (i < _nominals.len()) ? i : -1
+};
+
+/* Declares the record, or with `isEnum` the enum, `name`, declared at `at`. Its fields or cases
+ * are defined once every type is declared. */
+export let declareNominal = fn(name: Bytes, at: I32, isEnum: Bool): Void {
+  let builtin = 0;
+  while ((builtin < _builtins.len()) && (_builtins[builtin] != name)) { builtin++; }
+
+  if (builtin < _builtins.len()) {
+    let taken = "a type cannot take the name " + name + ", which a builtin type has";
+    throw errorAt(at, "E0302", taken);
+  }
+  if (nominalNamed(name) >= 0) { throw errorAt(at, "E0302", "duplicate top-level name: " + name); }
+  _nominals.push({ name: name, at: at, isEnum: isEnum, fields: [], cases: [] });
+};
+
+export let defineFields = fn(id: I32, fields: Array<Member>): Void {
+  _nominals[id].fields = fields;
+};
+export let defineCases = fn(id: I32, cases: Array<Case>): Void { _nominals[id].cases = cases; };
+export let nominal = fn(id: I32): Nominal { _nominals[id] };
+export let nominals = fn(): Array<Nominal> { _nominals };
+
+// Returns the tag of case `name` of enum `id`, or throws E0802 at `at` if it has no such case.
+export let caseTag = fn(at: I32, id: I32, name: Bytes): I32 {
+  let cases = _nominals[id].cases;
+  let tag = 0;
+  while ((tag < cases.len()) && (cases[tag].name != name)) { tag++; }
+
+  if (tag == cases.len()) {
+    throw errorAt(at, "E0802", "unknown variant " + name + " of " + _nominals[id].name);
+  }
+  tag
+};
+
+export let typeName = fn(ty: Type): Bytes { match (ty) {
+  I32 => "I32", Bool => "Bool", Bytes => "Bytes", Null => "Null",
+  Function(params, result) => _functionName(params, result, false),
+  Dynamic => "Dynamic", Optional(inner) => "?" + typeName(inner),
+  Array(element) => "Array<" + typeName(element) + ">",
+  Record(id), Enum(id) => _nominals[id].name,
+} };
+
+export let hirName = fn(ty: Type): Bytes { match (ty) {
+  I32 => "i32", Bool => "bool", Bytes => "bytes", Null => "null",
+  Function(params, result) => _functionName(params, result, true),
+  Dynamic => "dynamic", Optional(inner) => "?" + hirName(inner),
+  Array(element) => "array<" + hirName(element) + ">",
+  Record(id), Enum(id) => _nominals[id].name,
+} };
+
+let _functionName = fn(params: Array<Type>, result: Type, hir: Bool): Bytes {
+  let text = "(";
+  let i = 0;
+
+  while (i < params.len()) {
+    if (i > 0) { text += ", "; }
+    text += hir ? hirName(params[i]) : typeName(params[i]);
+    i++;
+  }
+  text + ") -> " + (hir ? hirName(result) : typeName(result))
+};
+
+export let sameType = fn(a: Type, b: Type): Bool { match (a) {
+  I32 => match (b) { I32 => true, _ => false },
+  Bool => match (b) { Bool => true, _ => false },
+  Bytes => match (b) { Bytes => true, _ => false },
+  Null => match (b) { Null => true, _ => false },
+  Function(aParams, aResult) => match (b) {
+    Function(bParams, bResult) => {
+      if ((aParams.len() != bParams.len()) || !sameType(aResult, bResult)) { return false; }
+      let i = 0;
+
+      while (i < aParams.len()) {
+        if (!sameType(aParams[i], bParams[i])) { return false; }
+        i++;
+      }
+      true
+    },
+    _ => false,
+  },
+  Dynamic => match (b) { Dynamic => true, _ => false },
+  Optional(a) => match (b) { Optional(value) => sameType(a, value), _ => false },
+  Array(a) => match (b) { Array(value) => sameType(a, value), _ => false },
+  Record(a) => match (b) { Record(value) => a == value, _ => false },
+  Enum(a) => match (b) { Enum(value) => a == value, _ => false },
+} };
+
+/* Returns `place`, where a type's errors are reported, or `at`, where it is written, if `place` is
+ * -1. */
+let _where = fn(at: I32, place: I32): I32 { (place < 0) ? at : place };
+
+// Returns `ty`, which is written where a value's type is needed, reporting Void at `at`.
+let _valueType = fn(ty: Type, at: I32): Type {
+  if (sameType(ty, Type.Null)) {
+    throw errorAt(at, "E0401", "Void cannot be used as a value type");
+  }
+  ty
+};
+
+/* Returns the type that `ty` names. Its errors, and those of the types inside it, are reported at
+ * `place`, or else where `ty` is written. */
+let _resolve = fn(ty: TypeExpr, place: I32): Type { match (ty) {
+  Named(at, name) => {
+    if (name == "I32") { return Type.I32; }
+    if (name == "Bool") { return Type.Bool; }
+    if (name == "Bytes") { return Type.Bytes; }
+    if (name == "Void") { return Type.Null; }
+    let id = nominalNamed(name);
+    if (id >= 0) { return _nominals[id].isEnum ? Type.Enum(id) : Type.Record(id); }
+    let where = _where(at, place);
+    if (name == "Array") { throw errorAt(where, "E0402", "Array takes 1 type argument, not 0"); }
+    throw errorAt(where, "E0401", "unknown type: " + name);
+  },
+  Generic(at, name, args) => {
+    let where = _where(at, place);
+    if (name != "Array") { throw errorAt(where, "E0401", "unknown type: " + name); }
+
+    if (args.len() != 1) {
+      throw errorAt(where, "E0402", "Array takes 1 type argument, not " + intText(args.len()));
+    }
+    Type.Array(_valueType(_resolve(args[0], where), where))
+  },
+  Optional(at, inner) => {
+    let where = _where(at, place);
+    Type.Optional(_valueType(_resolve(inner, where), where))
+  },
+  Function(at, params, result) => {
+    let where = _where(at, place);
+    let resolved: Array<Type> = [];
+    let i = 0;
+
+    while (i < params.len()) {
+      resolved.push(_resolve(params[i], where));
+      i++;
+    }
+    Type.Function(resolved, _resolve(result, where))
+  },
+} };
+
+export let resolve = fn(ty: TypeExpr): Type { _resolve(ty, -1) };
+
+// Returns the type that `ty` names, reporting its errors at `place`.
+export let resolveAt = fn(ty: TypeExpr, place: I32): Type { _resolve(ty, place) };
+
+/* Returns the type of a field, or of a field of a case, of the type declared at `at`, where its
+ * errors are reported. */
+export let resolveField = fn(ty: TypeExpr, at: I32): Type { _valueType(_resolve(ty, at), at) };
+
+/* Whether `ty` is a `?I32` or a `?Bool`, which is held boxed, as a Dynamic. Any other `?T` is held
+ * as a `T` that may be null. */
+export let boxed = fn(ty: Type): Bool { match (ty) {
+  Optional(inner) => match (inner) { I32, Bool => true, _ => false },
+  _ => false,
+} };
+
+// Returns `T` for `?T`, or `ty` itself.
+export let innerOf = fn(ty: Type): Type { match (ty) { Optional(inner) => inner, _ => ty } };
+
+// Whether `ty` is a `?T`.
+export let isOptional = fn(ty: Type): Bool { match (ty) { Optional(_) => true, _ => false } };
+
+// Returns `ty` if it can hold a null, as a `?T` or a Dynamic can, or else `ty` made a `?T`.
+export let nullableOf = fn(ty: Type): Type {
+  (isOptional(ty) || sameType(ty, Type.Dynamic)) ? ty : Type.Optional(ty)
+};
+
+/* Returns the type that branch values of types `a` and `b` join to: their type, or one that can
+ * hold a null when they differ only in that one is a `T`, a `?T` or a null; or null when they do
+ * not join. */
+export let joinTypes = fn(a: Type, b: Type): ?Type {
+  if (sameType(a, b)) { return a; }
+  if (sameType(a, Type.Null)) { return nullableOf(b); }
+  if (sameType(b, Type.Null)) { return nullableOf(a); }
+  sameType(innerOf(a), innerOf(b)) ? Type.Optional(innerOf(a)) : null
+};

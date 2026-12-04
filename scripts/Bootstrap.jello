@@ -1,0 +1,72 @@
+import { run } from std.io.Command;
+import { makeDirs, readText } from std.io.File;
+import { split, startsWith } from std.core.Bytes;
+import { firstDifference, jloTool, line, say } from Runs;
+
+/* Proves that chapter N's compiler, the first argument, compiles itself to a fixed point. Stage 1
+ * is jelloc's build of it, stage 2 is stage 1's build, and stage 3 is stage 2's. Stages 2 and 3
+ * must be the same text, and stage 2 must pass chapter N's corpus. `--source DIR` bootstraps the
+ * compiler in DIR instead of src/chapterN. */
+
+let chapter = "21";
+let directory = "";
+let previous = "";
+
+for (word in System.args) {
+  if (previous == "--source") {
+    directory = word;
+  } else if (word != "--source") {
+    chapter = word;
+  }
+  previous = word;
+}
+let source = (directory == "" ? "src/chapter" + chapter : directory) + "/Main.jello";
+
+// Stops with `name`'s error unless `status`, from running it, is 0.
+let check = fn(status: I32, err: Bytes, name: Bytes): Void {
+  if (status == 0) { return; }
+  say("FAIL " + name + ": " + line(err));
+  System.exit(1);
+};
+
+// Returns the size of the file at `path`, in lines if it is text, or else in bytes.
+let size = fn(path: Bytes, inLines: Bool): Bytes {
+  let content = readText(path);
+  inLines ? Std.string(content.split("\n").len() - 1) + " lines"
+    : Std.string(content.len()) + " bytes"
+};
+
+makeDirs("build");
+let (one, _, oneErr) = run(["jelloc", source, "--out", "build/stage1.jlo"], []);
+check(one, oneErr, "stage1");
+say("stage1: " + size("build/stage1.jlo", false));
+
+let (twoText, _, twoTextErr) = run(["jello", "build/stage1.jlo", source, "--out",
+  "build/stage2.jlo.txt"], []);
+check(twoText, twoTextErr, "stage2");
+let (two, _, twoErr) = run([jloTool(), "asm", "build/stage2.jlo.txt", "-o", "build/stage2.jlo"],
+  []);
+check(two, twoErr, "stage2 asm");
+say("stage2: " + size("build/stage2.jlo.txt", true) + ", " + size("build/stage2.jlo", false));
+
+let (three, _, threeErr) = run(["jello", "build/stage2.jlo", source, "--out",
+  "build/stage3.jlo.txt"], []);
+check(three, threeErr, "stage3");
+say("stage3: " + size("build/stage3.jlo.txt", true));
+
+let difference = firstDifference(readText("build/stage2.jlo.txt"), "stage2",
+  readText("build/stage3.jlo.txt"), "stage3");
+
+if (difference != "") {
+  say("FAIL stage2 != stage3 at " + difference);
+  System.exit(1);
+}
+say("stage2 == stage3");
+
+let (corpus, out, _) = run(["jelloc", "run", "scripts/Corpus.jello", chapter, "--compiler",
+  "build/stage2.jlo"], []);
+
+for (text in out.split("\n")) {
+  if (text.startsWith("FAIL") || text.startsWith("corpus:")) { say(text); }
+}
+System.exit(corpus == 0 ? 0 : 1);

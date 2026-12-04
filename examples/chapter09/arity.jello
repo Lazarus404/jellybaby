@@ -1,0 +1,2 @@
+let twice = fn(x: I32): I32 { x * 2 };
+twice()

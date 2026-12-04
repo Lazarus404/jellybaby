@@ -1,0 +1,6 @@
+// error: 2:19: unknown name: zz [E0300]
+let x: I32 = { 1; zz };
+let y: I32 = if (true) { yy } else { 2 };
+let z = { 1; ww };
+let f = fn(): I32 { z };
+x + y + true;

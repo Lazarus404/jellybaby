@@ -1,0 +1,10 @@
+// error: 3:9: unknown name: nope [E0300]
+let f = fn(): I32 {
+  throw nope;
+};
+let h = fn(): I32 {
+  try { throw 5; } catch (e) { return e + 1; }
+};
+throw nada;
+let y = 2;
+h()

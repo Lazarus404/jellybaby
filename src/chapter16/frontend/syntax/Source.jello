@@ -1,0 +1,125 @@
+package frontend.syntax;
+
+/** @file The file being compiled, line and column numbers in it, and diagnostics that quote it. */
+
+import { intText, join } from support.Text;
+
+let _path = "";
+let _text = "";
+
+// Where the last error made by `errorAt` is, so that a report can be placed in order.
+let _lastAt = 0;
+
+// A reported error, where it is in the file, and its text.
+typedef Diagnostic = {
+  let at: I32;
+  let text: Bytes;
+};
+// The errors reported, in order of position. Reporting stops at 20.
+let _diagnostics: Array<Diagnostic> = [];
+// Where each line starts.
+let _lineStarts: Array<I32> = [0];
+
+// Makes `text`, read from `path`, the file that positions and diagnostics refer to.
+export let useSource = fn(path: Bytes, text: Bytes): Void {
+  _path = path;
+  _text = text;
+  let i = 0;
+
+  while (i < text.len()) {
+    if (text.get(i) == "\n".code) { _lineStarts.push(i + 1); }
+    i++;
+  }
+};
+
+// Checks whether byte `c` starts a character, rather than continuing a UTF-8 one.
+let _startsChar = fn(c: I32): Bool { (c < 128) || (c >= 192) };
+
+// Returns the 1-based line of byte `offset`, by binary search of the line starts.
+export let lineOf = fn(offset: I32): I32 {
+  let low = 0;
+  let high = _lineStarts.len();
+
+  while (high - low > 1) {
+    let middle = (low + high) / 2;
+    if (_lineStarts[middle] <= offset) { low = middle; } else { high = middle; }
+  }
+  low + 1
+};
+
+export let sourcePath = fn(): Bytes { _path };
+
+export let columnOf = fn(offset: I32): I32 {
+  let column = 1;
+  let i = _lineStarts[lineOf(offset) - 1];
+
+  while (i < offset) {
+    if (_startsChar(_text.get(i))) { column++; }
+    i++;
+  }
+  column
+};
+
+/* Records `diagnostic`, the last error made, in order of position. One that repeats an error
+ * already recorded, or that comes after the 20th, is dropped. */
+export let report = fn(diagnostic: Bytes): Void {
+  let i = 0;
+  while ((i < _diagnostics.len()) && (_diagnostics[i].text != diagnostic)) { i++; }
+  if ((i < _diagnostics.len()) || (_diagnostics.len() == 20)) { return; }
+  let entry: Diagnostic = { at: _lastAt, text: diagnostic };
+  _diagnostics.push(entry);
+  i = _diagnostics.len() - 1;
+
+  while ((i > 0) && (_diagnostics[i - 1].at > entry.at)) {
+    _diagnostics[i] = _diagnostics[i - 1];
+    i--;
+  }
+  _diagnostics[i] = entry;
+};
+
+// Adds to `diagnostic`, the last error made, a note at `at`, unless that is on the error's line.
+export let noted = fn(diagnostic: Bytes, at: I32, note: Bytes): Bytes {
+  if (lineOf(at) == lineOf(_lastAt)) { return diagnostic; }
+  diagnostic + "\n" + _quote(at, "note: " + note)
+};
+
+export let hasErrors = fn(): Bool { _diagnostics.len() > 0 };
+
+// Returns the errors reported, one per line, and says so if reporting stopped.
+export let flush = fn(): Bytes {
+  let out: Array<Bytes> = [];
+  let i = 0;
+
+  while (i < _diagnostics.len()) {
+    out.push(_diagnostics[i].text + "\n");
+    i++;
+  }
+  if (_diagnostics.len() == 20) { out.push("stopped after 20 errors\n"); }
+  join(out)
+};
+
+/* Returns `message` placed at byte `offset`: `path:line:column: message`, then the line that
+ * holds the byte, then a caret under it. The column counts characters, so a tab counts as one,
+ * and the caret's line copies each tab before it so that it lines up in a terminal. */
+let _quote = fn(offset: I32, message: Bytes): Bytes {
+  let line = lineOf(offset);
+  let start = _lineStarts[line - 1];
+  let end = line < _lineStarts.len() ? _lineStarts[line] - 1 : _text.len();
+
+  let caret: Array<Bytes> = [];
+  let i = start;
+
+  while (i < offset) {
+    if (_startsChar(_text.get(i))) { caret.push((_text.get(i) == "\t".code) ? "\t" : " "); }
+    i++;
+  }
+  caret.push("^");
+  _path + ":" + intText(line) + ":" + intText(columnOf(offset)) + ": " + message + "\n"
+    + _text.slice(start, end - start) + "\n" + join(caret)
+};
+
+// Returns the diagnostic for error `code` at byte `offset`, ready to throw, and records its place.
+export let errorAt = fn(offset: I32, code: Bytes, message: Bytes): Bytes {
+  _lastAt = offset;
+  _quote(offset, message + ((code == "") ? "" : " [" + code + "]"))
+};

@@ -1,0 +1,104 @@
+package frontend.semantics;
+
+/** @file Loads a program's modules, each after the modules it imports. */
+
+import type { Program } from frontend.syntax.Ast;
+import { lex } from frontend.syntax.Lexer;
+import { parse } from frontend.syntax.Parser;
+import { errorAt, hasErrors, noted } from frontend.syntax.Source;
+import { readFile } from support.Os;
+import { indexOf } from support.Text;
+
+/* A module of the program. One that is only imported with `import type` gives the program its
+ * types but none of its code. */
+export typedef Module = {
+  let path: Bytes;
+  let program: Program;
+  let typesOnly: Bool;
+};
+
+// The directory of the entry file, which every import's path starts from.
+let _root = ".";
+// The paths of the modules being loaded, outermost first.
+let _visiting: Array<Bytes> = [];
+// The modules loaded, each after the modules it imports.
+let _modules: Array<Module> = [];
+
+// Returns the file that the import of module `dotted`, such as `b.C`, reads: `D/b/C.jello`.
+export let modulePath = fn(dotted: Bytes): Bytes {
+  let path = _root + "/";
+  let i = 0;
+
+  while (i < dotted.len()) {
+    path += (dotted.get(i) == ".".code) ? "/" : dotted.slice(i, 1);
+    i++;
+  }
+  path + ".jello"
+};
+
+/* Throws E0202 at `at` unless `program`, read from `path` and imported as module `dotted`,
+ * declares the package that `dotted` names. */
+let _checkPackage = fn(at: I32, dotted: Bytes, path: Bytes, program: Program): Void {
+  let last = dotted.len() - 1;
+  while ((last > 0) && (dotted.get(last) != ".".code)) { last--; }
+  let wanted = dotted.slice(0, last);
+  let declared = program.packageName;
+  if ((declared ?? "") == wanted) { return; }
+  let needed = (wanted == "") ? "no package" : "`package " + wanted + ";`";
+  let needs = ", but importing it as `" + dotted + "` needs " + needed;
+
+  if (declared == null) { throw errorAt(at, "E0202", path + " declares no package" + needs); }
+  let error = errorAt(at, "E0202", path + " declares `package " + declared + ";`" + needs);
+  throw noted(error, program.packageAt, "its package is declared here");
+};
+
+/* Loads the module at `path`, imported as `dotted` at `at`, after the modules it imports, unless
+ * it is loaded already. The entry module is imported from nowhere, so `dotted` is empty. Stops at
+ * the first module with errors. */
+let _load = fn(path: Bytes, dotted: Bytes, at: I32, typesOnly: Bool): Void {
+  let i = 0;
+  while ((i < _modules.len()) && (_modules[i].path != path)) { i++; }
+
+  if (i < _modules.len()) {
+    if (!typesOnly) { _modules[i].typesOnly = false; }
+    return;
+  }
+  if (indexOf(_visiting, path) >= 0) { throw errorAt(at, "E0203", "import cycle through " + path); }
+  let text = readFile(path);
+
+  if (text == null) {
+    throw errorAt(at, "E0200", "module " + dotted + " not found: " + path);
+  }
+  let program = parse(lex(path, text));
+  if (hasErrors()) { return; }
+  if (dotted != "") { _checkPackage(at, dotted, path, program); }
+  _visiting.push(path);
+  let statements = program.block.statements;
+  i = 0;
+
+  while (i < statements.len()) {
+    match (statements[i]) {
+      Import(importAt, typeImport, _, imported) => {
+        if ((imported.len() >= 4) && (imported.slice(0, 4) == "std.")) {
+          throw errorAt(importAt, "", "not in JellyBaby: imports from std");
+        }
+        _load(modulePath(imported), imported, importAt, typeImport);
+        if (hasErrors()) { return; }
+      },
+      _ => null,
+    };
+    i++;
+  }
+  _visiting.pop();
+  _modules.push({ path: path, program: program, typesOnly: typesOnly });
+};
+
+/* Returns the modules of the program whose entry file is `entry`, each after the modules it
+ * imports, so in the order they are initialised. */
+export let loadModules = fn(entry: Bytes): Array<Module> {
+  let slash = entry.len() - 1;
+  while ((slash >= 0) && (entry.get(slash) != "/".code)) { slash--; }
+  _root = (slash < 0) ? "." : entry.slice(0, slash);
+  _load(entry, "", 0, false);
+  _modules
+};

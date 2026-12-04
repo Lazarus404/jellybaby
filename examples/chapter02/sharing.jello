@@ -1,0 +1,8 @@
+typedef Box = { let n: I32; };
+let a: Box = { n: 1 };
+let b = a;
+b.n = 99;
+let xs = [1];
+let ys = xs;
+ys.push(2);
+`${a.n} ${b.n} ${xs.len()}`

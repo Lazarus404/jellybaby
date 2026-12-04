@@ -1,0 +1,3 @@
+// error: 3:1: match arm requires a trailing expression [E0410]
+enum E { A; B; }
+match (E.A) { A => { let x = 1; }, B => 2, }

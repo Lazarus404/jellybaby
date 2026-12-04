@@ -1,0 +1,5 @@
+// error: 5:12: b is annotated B, but its value is A [E0400]
+typedef A = { let x: I32; };
+typedef B = { let x: I32; };
+let a: A = { x: 1 };
+let b: B = a;

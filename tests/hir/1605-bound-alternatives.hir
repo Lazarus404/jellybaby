@@ -1,0 +1,114 @@
+program
+  fn @1 exprAt(%0 expr: Expr) -> i32
+    tail
+      block: i32
+        const %1 match: Expr
+          local %0: Expr
+        let %2 match.bound: ?i32
+          null: ?i32
+        block: i32
+          expression
+            or: bool
+              or: bool
+                and: bool
+                  eq.i32: bool
+                    enum.tag: i32
+                      local %1: Expr
+                    i32 0: i32
+                  block: bool
+                    expression
+                      assign %2: ?i32
+                        present: ?i32
+                          enum.field Int.0: i32
+                            local %1: Expr
+                    bool true: bool
+                and: bool
+                  eq.i32: bool
+                    enum.tag: i32
+                      local %1: Expr
+                    i32 1: i32
+                  block: bool
+                    expression
+                      assign %2: ?i32
+                        present: ?i32
+                          enum.field Name.0: i32
+                            local %1: Expr
+                    bool true: bool
+              and: bool
+                eq.i32: bool
+                  enum.tag: i32
+                    local %1: Expr
+                  i32 2: i32
+                block: bool
+                  expression
+                    assign %2: ?i32
+                      present: ?i32
+                        enum.field Neg.0: i32
+                          local %1: Expr
+                  bool true: bool
+          block: i32
+            const %3 at: i32
+              unwrap.known: i32
+                local %2: ?i32
+            local %3: i32
+  fn @2 inner(%4 expr: Expr) -> i32
+    tail
+      block: i32
+        const %5 match: Expr
+          local %4: Expr
+        const %6 match.tag: i32
+          enum.tag: i32
+            local %5: Expr
+        let %8 match.bound: ?i32
+          null: ?i32
+        if: i32
+          condition
+            eq.i32: bool
+              local %6: i32
+              i32 2: i32
+          then
+            block: i32
+              const %7 operand: Expr
+                enum.field Neg.1: Expr
+                  local %5: Expr
+              i32 1: i32
+          else
+            block: i32
+              expression
+                or: bool
+                  and: bool
+                    eq.i32: bool
+                      local %6: i32
+                      i32 0: i32
+                    block: bool
+                      expression
+                        assign %8: ?i32
+                          present: ?i32
+                            enum.field Int.0: i32
+                              local %5: Expr
+                      bool true: bool
+                  and: bool
+                    eq.i32: bool
+                      local %6: i32
+                      i32 1: i32
+                    block: bool
+                      expression
+                        assign %8: ?i32
+                          present: ?i32
+                            enum.field Name.0: i32
+                              local %5: Expr
+                      bool true: bool
+              block: i32
+                const %9 at: i32
+                  unwrap.known: i32
+                    local %8: ?i32
+                local %9: i32
+  add.wrap: i32
+    call @1: i32
+      enum.new Int: Expr
+        i32 3: i32
+        i32 1: i32
+    call @2: i32
+      enum.new Name: Expr
+        i32 2: i32
+        bytes "x": bytes

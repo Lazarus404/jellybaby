@@ -1,0 +1,4 @@
+// error: 4:1: match is not exhaustive: missing D [E0700]
+enum E { A; B; C; D; }
+let e: E = E.A;
+match (e) { A => 0, B => 1, C => 2, }

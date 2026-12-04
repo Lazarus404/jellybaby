@@ -1,0 +1,7 @@
+let sign = fn(n: I32): Bytes {
+  if (n < 0) { "neg" } else if (n == 0) { "zero" } else { "pos" }
+};
+let shortSign = fn(n: I32): Bytes { n < 0 ? "neg" : n == 0
+    ? "zero" : "pos" };
+[sign(-4), sign(0), sign(9), shortSign(-4), shortSign(0),
+    shortSign(9)].join(" ")

@@ -1,0 +1,5 @@
+import { left } from p.Left;
+import { right } from p.Right;
+
+// Each module has its own private _scale, _Box and _count.
+left() * 100 + right()

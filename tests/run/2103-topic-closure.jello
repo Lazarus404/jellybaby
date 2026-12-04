@@ -1,0 +1,5 @@
+// A function written in a pipeline body captures the topic.
+let makeAdder = fn(base: I32): (I32) -> I32 { base |> fn(x: I32): I32 { x + % } };
+let addFive = makeAdder(5);
+let addTen = 10 |> makeAdder(%);
+addFive(1) * 100 + addTen(2)

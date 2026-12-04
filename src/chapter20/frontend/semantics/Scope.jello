@@ -1,0 +1,123 @@
+package frontend.semantics;
+
+/** @file A stack-backed symbol table with block marks. */
+
+import type { Type } from frontend.semantics.Types;
+import { nominalNamed } from frontend.semantics.Types;
+import { errorAt } from frontend.syntax.Source;
+
+export typedef Binding = {
+  let name: Bytes;
+  let id: I32;
+  let ty: Type;
+  let mutable: Bool;
+  let global: Bool;
+  let function: I32;
+  let owner: I32;
+  let origin: I32;
+  let at: I32;
+  // For a binding of a native, the native's name in std.
+  let native: ?Bytes;
+};
+
+let _bindings: Array<Binding> = [];
+let _marks: Array<I32> = [];
+let _nextGlobal = 0;
+let _nextLocal = 0;
+let _function = -1;
+
+// Makes function `id`, or -1 for the top level, the owner of the locals declared from now on.
+export let setFunction = fn(id: I32): Void { _function = id; };
+
+// Returns a fresh local of function `owner` that holds its copy of `outer`, a captured local.
+export let capture = fn(outer: Binding, owner: I32): Binding {
+  let binding: Binding = {
+    name: outer.name, id: _nextLocal++, ty: outer.ty, mutable: outer.mutable, global: false,
+    function: -1, owner: owner, origin: outer.origin, at: outer.at, native: null,
+  };
+  binding
+};
+
+// Starts a module: only the names it declares or imports are in scope from now on.
+export let enterModule = fn(): Void { _bindings = []; };
+
+export let enter = fn(): Void { _marks.push(_bindings.len()); };
+
+export let leave = fn(): Void {
+  let mark = _marks.pop();
+  while (_bindings.len() > mark) { _bindings.pop(); }
+};
+
+export let topLevel = fn(): Bool { _marks.len() == 0 };
+
+// Returns how many blocks are open, for `restore`.
+export let depth = fn(): I32 { _marks.len() };
+
+// Leaves blocks until only `wanted` are open.
+export let restore = fn(wanted: I32): Void {
+  while (_marks.len() > wanted) { leave(); }
+};
+
+// Whether the innermost block, or the top level, already declares `name`.
+export let inScope = fn(name: Bytes): Bool {
+  let i = topLevel() ? 0 : _marks[_marks.len() - 1];
+  while ((i < _bindings.len()) && (_bindings[i].name != name)) { i++; }
+  i < _bindings.len()
+};
+
+/* Throws E0302 if the innermost block, or the top level, already declares `name`, or `name` is a
+ * type's at the top level. */
+export let fresh = fn(name: Bytes, at: I32): Void {
+  if (inScope(name) || (topLevel() && (nominalNamed(name) >= 0))) {
+    let what = topLevel() ? "duplicate top-level name: " : "duplicate local: ";
+    throw errorAt(at, "E0302", what + name);
+  }
+};
+
+// Declares `name`: a global `gN` at the top level, otherwise a local `%N`.
+export let declare = fn(name: Bytes, ty: Type, mutable: Bool, at: I32): Binding {
+  fresh(name, at);
+  let global = topLevel();
+  let id = global ? _nextGlobal++ : _nextLocal++;
+  let binding: Binding = {
+    name: name, id: id, ty: ty, mutable: mutable, global: global, function: -1,
+    owner: global ? -1 : _function, origin: id, at: at, native: null,
+  };
+  _bindings.push(binding);
+  binding
+};
+
+/* Makes a local that holds a value computed once, such as the index a compound assignment both
+ * reads and writes. Source cannot name it, because it is never in scope. */
+export let hidden = fn(name: Bytes, ty: Type, at: I32): Binding {
+  let binding: Binding = {
+    name: name, id: _nextLocal, ty: ty, mutable: false, global: false, function: -1,
+    owner: _function, origin: _nextLocal, at: at, native: null,
+  };
+  _nextLocal++;
+  binding
+};
+
+// Brings `binding`, made elsewhere, such as in a module that exports it, into scope.
+export let bind = fn(binding: Binding): Void { _bindings.push(binding); };
+
+/* Predeclares a top-level function, whose id is its index in the program, or with `native` a
+ * binding of that native, called through function type `ty`, whose id is -1. */
+export let declareFunction = fn(name: Bytes, id: I32, ty: Type, at: I32, native: ?Bytes): Void {
+  fresh(name, at);
+  bind({
+    name: name, id: id, ty: ty, mutable: false, global: true, function: id, owner: -1,
+    origin: id, at: at, native: native,
+  });
+};
+
+// Finds the innermost binding of `name`, or null.
+export let lookup = fn(name: Bytes): ?Binding {
+  let i = _bindings.len() - 1;
+
+  while (i >= 0) {
+    if (_bindings[i].name == name) { return _bindings[i]; }
+    i--;
+  }
+  null
+};

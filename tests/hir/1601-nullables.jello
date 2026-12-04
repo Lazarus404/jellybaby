@@ -1,0 +1,10 @@
+typedef Pair = { let left: ?I32; let right: ?Bytes; };
+let use = fn(x: ?I32, s: ?Bytes): I32 {
+  let none: ?I32 = null;
+  let pair: Pair = { left: 4, right: null };
+  let total = x + 1;
+  if (x != null) { total += x; }
+  if (s == null) { return total; }
+  total + s.len() + (none ?? 0)
+};
+use(1, "a")

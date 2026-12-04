@@ -1,0 +1,16 @@
+hir: identical
+module: 452031 bytes
+Main                      114   of 108
+Os + Text                 108   of 110
+Source                    103   of 105
+Tokens + Lexer            218   of 225
+Ast + Parser + PrintAst   853   of 885
+Types + Scope             256   of 265
+Patterns + Narrowing      245   of 250
+TypeCheck                 1689  of 1680
+Hir + Print               274   of 280
+Model + Lower + Print     797   of 800
+Emit                      342   of 350
+Modules                   77    of 135
+Allocate                  361   of 290
+total                     5437  of 5500

@@ -1,0 +1,4 @@
+package m;
+
+// Traps with BOUNDS here, in an imported module.
+export let third = fn(items: Array<I32>): I32 { items[2] };

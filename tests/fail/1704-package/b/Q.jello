@@ -1,0 +1,3 @@
+package c;
+
+export let q = 1;

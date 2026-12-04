@@ -1,0 +1,27 @@
+package calc;
+
+/** @file Works out the value of a calculation, and writes it in decimal. */
+
+import type { Expr } from calc.Parser;
+
+export let evaluate = fn(expr: Expr): I32 { match (expr) {
+  Number(value) => value,
+  Binary(op, left, right) => {
+    let a = evaluate(left);
+    let b = evaluate(right);
+
+    match (op) {
+      "+".code => a + b,
+      "-".code => a - b,
+      "*".code => a * b,
+      "/".code => a / b,
+      _ => a % b,
+    }
+  },
+} };
+
+export let decimal = fn(n: I32): Bytes {
+  if (n < 0) { return "-" + decimal(-n); }
+  let digit = "0123456789".slice(n % 10, 1);
+  (n < 10) ? digit : decimal(n / 10) + digit
+};

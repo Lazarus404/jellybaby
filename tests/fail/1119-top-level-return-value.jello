@@ -1,0 +1,5 @@
+// error: 3:23: return outside a function [E0307]
+let c = true;
+let v: I32 = if (c) { return 1; } else { 1 };
+let w: I32 = if (c) { return nope; } else { 2 };
+v + w

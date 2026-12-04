@@ -1,0 +1,2 @@
+// error: 2:9: operator + is not defined for Null and I32 [E0500]
+let n = null + 1;

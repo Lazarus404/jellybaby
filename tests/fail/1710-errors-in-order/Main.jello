@@ -1,0 +1,6 @@
+// error: tests/fail/1710-errors-in-order/m/A.jello:3:21: a is annotated I32, but its value is Bytes [E0400]
+import { a } from m.A;
+import { b } from m.B;
+
+let c: I32 = "main";
+a + b

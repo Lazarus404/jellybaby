@@ -1,0 +1,8 @@
+package d;
+
+import { base } from d.C;
+load { file_write } from std;
+let write: (Bytes, Bytes) -> Bool = file_write;
+
+write("/dev/stdout", "B ");
+export let b = fn(): I32 { base + 2 };

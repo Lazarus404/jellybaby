@@ -1,0 +1,4 @@
+// error: 2:21: k is read by f before k's initialiser is checked; annotate k [E0304]
+let f = fn(): I32 { k };
+let k = 1;
+f()

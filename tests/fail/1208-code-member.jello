@@ -1,0 +1,5 @@
+// error: 4:3: unknown member: code [E0800]
+let f = fn(): I32 {
+  let s = "x";
+  s.code
+};

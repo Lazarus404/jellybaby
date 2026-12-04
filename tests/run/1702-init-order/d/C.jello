@@ -1,0 +1,7 @@
+package d;
+
+load { file_write } from std;
+let write: (Bytes, Bytes) -> Bool = file_write;
+
+write("/dev/stdout", "C ");
+export let base = 10;

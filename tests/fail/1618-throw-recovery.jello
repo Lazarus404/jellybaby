@@ -1,0 +1,6 @@
+// error: 3:29: unknown name: nope [E0300]
+let c = true;
+let v: I32 = if (c) { throw nope; } else { 1 };
+while (c) { throw nope; let y = 2; }
+{ throw nope; let z = 3; }
+v

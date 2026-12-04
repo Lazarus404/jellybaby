@@ -1,0 +1,3 @@
+package b;
+
+export let shown = 1;

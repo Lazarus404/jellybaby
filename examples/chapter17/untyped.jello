@@ -1,0 +1,3 @@
+load { args_count } from std;
+
+args_count()

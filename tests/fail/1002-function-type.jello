@@ -1,0 +1,4 @@
+// error: 4:7: wrong argument type for apply: the parameter is (I32) -> I32, but this argument is (I32) -> Bool [E0400]
+let apply = fn(f: (I32) -> I32): I32 { f(1) };
+let test = fn(value: I32): Bool { value == 1 };
+apply(test)

@@ -1,0 +1,3 @@
+// error: 2:46: a Dynamic value must be extracted with `as T` before use [E0404]
+let read = fn(): I32 { try { 1 } catch (e) { e + 1 } };
+read()

@@ -1,0 +1,9 @@
+let s = "stressed";
+let out = "";
+let i = s.len() - 1;
+
+while (i >= 0) {
+  out += s.slice(i, 1);
+  i--;
+}
+out

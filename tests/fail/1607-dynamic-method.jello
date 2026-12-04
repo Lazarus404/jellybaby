@@ -1,0 +1,3 @@
+// error: 2:46: unknown method len of Dynamic [E0800]
+let read = fn(): I32 { try { 1 } catch (e) { e.len() } };
+read()

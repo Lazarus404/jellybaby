@@ -1,0 +1,43 @@
+program
+  fn @1 same(%0 a: ?i32, %1 b: ?i32) -> bool
+    tail
+      block: bool
+        const %2 left: ?i32
+          local %0: ?i32
+        const %3 right: ?i32
+          local %1: ?i32
+        if: bool
+          condition
+            is_null: bool
+              local %2: ?i32
+          then
+            is_null: bool
+              local %3: ?i32
+          else
+            and: bool
+              is_present: bool
+                local %3: ?i32
+              eq.i32: bool
+                unwrap.known: i32
+                  local %2: ?i32
+                unwrap.known: i32
+                  local %3: ?i32
+  fn @2 lexing(%4 mode: ?bytes) -> bool
+    tail
+      not.bool: bool
+        block: bool
+          const %5 left: ?bytes
+            local %4: ?bytes
+          const %6 right: bytes
+            bytes "--lex": bytes
+          and: bool
+            is_present: bool
+              local %5: ?bytes
+            bytes.eq: bool
+              unwrap.known: bytes
+                local %5: ?bytes
+              local %6: bytes
+  call @1: bool
+    present: ?i32
+      i32 1: i32
+    null: ?i32

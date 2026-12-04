@@ -1,0 +1,4 @@
+// error: 3:14: only Null<T> can hold null, not I32 [E0408]
+let f = fn(): Void {};
+let n: I32 = f();
+n

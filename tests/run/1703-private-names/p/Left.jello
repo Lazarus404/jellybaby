@@ -1,0 +1,11 @@
+package p;
+
+typedef Box = { let value: I32; };
+let _scale = 2;
+let _count = 0;
+
+let _box = fn(): Box { { value: 3 } };
+export let left = fn(): I32 {
+  _count++;
+  _box().value * _scale + _count
+};

@@ -1,0 +1,5 @@
+// error: 3:11: ParseError: expected expression [E0100]
+let f = fn(): I32 {
+  let x = ;
+  let y = 1;
+  y

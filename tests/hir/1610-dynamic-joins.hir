@@ -1,0 +1,50 @@
+program
+  fn @1 f(%0 c: bool) -> i32
+    tail
+      try: i32
+        body
+          block: i32
+            throw
+              i32 1: i32
+        catch %1 e: Dynamic
+          block: i32
+            let %2 a: dynamic
+              if: dynamic
+                condition
+                  local %0: bool
+                then
+                  block: dynamic
+                    local %1: dynamic
+                else
+                  block: dynamic
+                    expression
+                      block: null
+                        null: null
+                    null: dynamic
+            let %4 b: dynamic
+              block: dynamic
+                const %3 ??: dynamic
+                  local %1: dynamic
+                if: dynamic
+                  condition
+                    is_null: bool
+                      local %3: dynamic
+                  then
+                    local %1: dynamic
+                  else
+                    local %3: dynamic
+            let %6 d: dynamic
+              block: dynamic
+                const %5 ??: dynamic
+                  local %1: dynamic
+                if: dynamic
+                  condition
+                    is_null: bool
+                      local %5: dynamic
+                  then
+                    null: dynamic
+                  else
+                    local %5: dynamic
+            i32 0: i32
+  call @1: i32
+    bool true: bool

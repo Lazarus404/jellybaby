@@ -1,0 +1,2 @@
+// error: 2:9: byte index must be I32 [E0400]
+"x".get("x")

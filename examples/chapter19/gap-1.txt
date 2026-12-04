@@ -1,0 +1,5 @@
+2 x not supported yet: an if statement ending a function
+    first at src/chapter18/frontend/syntax/Parser.jello:134:3
+1 x not supported yet: a record literal typed by another branch
+    first at src/chapter18/frontend/syntax/Parser.jello:349:38
+module: src/chapter18/frontend/syntax/Parser.jello

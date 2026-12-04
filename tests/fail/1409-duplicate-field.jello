@@ -1,0 +1,2 @@
+// error: 2:1: duplicate field x of D [E0302]
+typedef D = { let x: I32; let x: Bool; };

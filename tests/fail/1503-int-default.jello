@@ -1,0 +1,2 @@
+// error: 2:1: match is not exhaustive: add a `_` arm [E0700]
+match (1) { 1 => 1, }

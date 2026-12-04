@@ -1,0 +1,23 @@
+// Counts the vowels, the other letters and the spaces in a sentence.
+let counts = fn(text: Bytes): I32 {
+  let vowels = 0;
+  let others = 0;
+  let spaces = 0;
+  let i = 0;
+
+  while (i < text.len()) {
+    let c = text.get(i);
+
+    if (c == " ".code) {
+      spaces++;
+    } else if ((c == "a".code) || (c == "e".code) || (c == "i".code) || (c == "o".code)
+      || (c == "u".code)) {
+      vowels++;
+    } else {
+      others++;
+    }
+    i++;
+  }
+  vowels * 10000 + others * 100 + spaces
+};
+counts("a compiler gives every value a register")

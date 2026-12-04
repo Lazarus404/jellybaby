@@ -1,0 +1,9 @@
+enum Op { Neg; Not; }
+
+let f = fn(n: I32, m: ?I32, op: Op): Bool {
+  let a = n == match (op) { Neg => 1, _ => 2 };
+  let b = n == (m ?? 1);
+  let c = n != try { 1 } catch (e) { 2 };
+  a && b && !c
+};
+f(1, null, Op.Neg)

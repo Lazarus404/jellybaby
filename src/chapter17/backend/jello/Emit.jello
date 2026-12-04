@@ -1,0 +1,400 @@
+package backend.jello;
+
+/** @file Writes a text JLO module from the basic-block IR. */
+
+import type { End, Function, Insn, IrOp, Program } from ir.Model;
+import type { Native } from frontend.hir.Hir;
+import type { Member, Nominal, Type } from frontend.semantics.Types;
+import { boxed, sameType } from frontend.semantics.Types;
+import { escape, indexOf, intText, join } from support.Text;
+import { columnOf, fileOf, lineOf, sourcePaths } from frontend.syntax.Source;
+
+let _types: Array<Bytes> = [];
+let _regTypes: Array<Bytes> = [];
+let _code: Array<Bytes> = [];
+let _starts: Array<I32> = [];
+let _sigs: Array<Type> = [];
+let _lines: Array<Bytes> = [];
+let _pool: Array<Bytes> = [];
+// The names the module uses, and the natives it imports, each in the order of first use.
+let _atoms: Array<Bytes> = [];
+let _imports: Array<Bytes> = [];
+let _nominals: Array<Nominal> = [];
+let _functionId = 0;
+let _function: Function = {
+  name: "", nparams: 0, captures: 0, regs: [], blocks: [], order: [], regions: [],
+  result: Type.Null,
+};
+
+// Returns the index in `types:` of `entry`, which is added the first time it is needed.
+let _declare = fn(entry: Bytes): I32 {
+  let i = indexOf(_types, entry);
+  if (i >= 0) { return i; }
+  _types.push(entry);
+  _types.len() - 1
+};
+
+// Returns the index in `sigs:` of the function type `ty`, which is added the first time.
+let _intern = fn(ty: Type): I32 {
+  let i = 0;
+  while ((i < _sigs.len()) && !sameType(_sigs[i], ty)) { i++; }
+  if (i == _sigs.len()) { _sigs.push(ty); }
+  i
+};
+
+/* Returns how the module names `ty`, declaring it in `types:` after the types it names. A function
+ * or array type is named by its index there, as `FUNCTION#N`, since there may be several. */
+let _vmType = fn(ty: Type): Bytes { match (ty) {
+  Function(_, _) => "FUNCTION#" + intText(_declare("FUNCTION(" + intText(_intern(ty)) + ")")),
+  Array(element) => "ARRAY#" + intText(_declare("ARRAY(" + _vmType(element) + ")")),
+  Record(id) => "STRUCT#" + intText(id),
+  Enum(id) => "ENUM#" + intText(id),
+  Optional(inner) => _vmType(boxed(ty) ? Type.Dynamic : inner),
+  _ => {
+    let name = match (ty) { I32 => "I32", Bool => "BOOL", Bytes => "BYTES", _ => "DYNAMIC" };
+    _declare(name);
+    name
+  },
+} };
+
+let _vmTypes = fn(members: Array<Member>): Array<Bytes> {
+  let names: Array<Bytes> = [];
+  let i = 0;
+
+  while (i < members.len()) {
+    names.push(_vmType(members[i].ty));
+    i++;
+  }
+  names
+};
+
+let _signature = fn(ty: Type): Bytes { match (ty) {
+  Function(params, result) => {
+    let args: Array<Bytes> = [];
+    let i = 0;
+
+    while (i < params.len()) {
+      args.push(_vmType(params[i]));
+      i++;
+    }
+    let ret = _vmType(result);
+    "{ ret=" + ret + ", nargs=" + intText(params.len()) + ", args=[" + _list(args) + "] }"
+  },
+  _ => "",
+} };
+
+let _list = fn(items: Array<Bytes>): Bytes {
+  let parts: Array<Bytes> = [];
+  let i = 0;
+
+  while (i < items.len()) {
+    if (i > 0) { parts.push(", "); }
+    parts.push(items[i]);
+    i++;
+  }
+  join(parts)
+};
+
+/* Returns the index of the import of `native`, written `std.NAME(T T) -> R`. Its first use adds
+ * it, and the atoms that name it. */
+let _import = fn(native: Native): I32 {
+  let entry = "std." + native.name + "(";
+
+  match (native.ty) {
+    Function(params, result) => {
+      let i = 0;
+
+      while (i < params.len()) {
+        entry += ((i == 0) ? "" : " ") + _vmType(params[i]);
+        i++;
+      }
+      entry += ") -> " + _vmType(result);
+    },
+    _ => null,
+  };
+  let index = indexOf(_imports, entry);
+  if (index >= 0) { return index; }
+  if (indexOf(_atoms, "std") < 0) { _atoms.push("std"); }
+  if (indexOf(_atoms, native.name) < 0) { _atoms.push(native.name); }
+  _imports.push(entry);
+  _imports.len() - 1
+};
+
+let _escapedPool = fn(): Bytes {
+  let items: Array<Bytes> = [];
+  let i = 0;
+
+  while (i < _pool.len()) {
+    items.push(escape(_pool[i]));
+    i++;
+  }
+  _list(items)
+};
+
+let _line = fn(at: I32, op: Bytes, a: I32, b: I32, c: I32, imm: I32): Void {
+  _lines.push(intText(_functionId) + " " + intText(_code.len()) + " " + intText(fileOf(at)) + " "
+    + intText(lineOf(at)) + " " + intText(columnOf(at)));
+  _code.push("  " + intText(_code.len()) + ": " + op + " a=r" + intText(a) + " b=r"
+    + intText(b) + " c=r" + intText(c) + " imm=" + intText(imm) + "\n");
+};
+
+let _next = fn(function: Function, order: I32, target: I32): Bool {
+  (order + 1 < function.order.len()) && (function.order[order + 1] == target)
+};
+
+// Returns region `region` and the regions that enclose it, the outermost first, or none if -1.
+let _regions = fn(function: Function, region: I32): Array<I32> {
+  if (region < 0) {
+    let none: Array<I32> = [];
+    return none;
+  }
+  let outer = _regions(function, function.regions[region].parent);
+  outer.push(region);
+  outer
+};
+
+/* Returns how many regions a jump from block `source` to `target` leaves, and then the regions it
+ * enters. */
+let _crossing = fn(function: Function, source: I32, target: I32): Array<I32> {
+  if (function.blocks[source].region == function.blocks[target].region) { return [0]; }
+  let left = _regions(function, function.blocks[source].region);
+  let entered = _regions(function, function.blocks[target].region);
+  let shared = 0;
+
+  while ((shared < left.len()) && (shared < entered.len())
+    && (left[shared] == entered[shared])) {
+    shared++;
+  }
+  let crossing = [left.len() - shared];
+
+  while (shared < entered.len()) {
+    crossing.push(entered[shared]);
+    shared++;
+  }
+  crossing
+};
+
+let _endSize = fn(function: Function, order: I32, end: End): I32 { match (end) {
+  Return(_, _), Throw(_, _) => 1,
+  Jump(_, target) => {
+    let crossing = _crossing(function, function.order[order], target);
+    crossing[0] + crossing.len() - 1 + (_next(function, order, target) ? 0 : 1)
+  },
+  Branch(_, _, _, otherwise) => _next(function, order, otherwise) ? 1 : 2,
+} };
+
+let _jump = fn(at: I32, op: Bytes, condition: I32, target: I32): Void {
+  let pc = _code.len();
+  _line(at, op, condition, 0, 0, _starts[target] - (pc + 1));
+};
+
+let _op = fn(op: IrOp): Bytes { match (op) {
+  Add => "ADD_I32", Sub => "SUB_I32", Mul => "MUL_I32", Div => "DIV_I32", Rem => "MOD_I32",
+  Neg => "NEG_I32", Not => "NOT_BOOL", Eq => "EQ_I32", Lt => "LT_I32", Concat => "BYTES_CONCAT2",
+  BytesEq => "BYTES_EQ", BytesLen => "BYTES_LEN", BytesGet => "BYTES_GET_U8",
+  ArrayLen => "ARRAY_LEN", EnumTag => "ENUM_TAG", EnumGet => "ENUM_GET", IsNull => "IS_NULL",
+} };
+
+let _insn = fn(insn: Insn): Void { match (insn) {
+  Const(at, dst, ty, value) => _line(at, match (ty) {
+    I32 => "CONST_I32", Bool => "CONST_BOOL", _ => "CONST_NULL",
+  }, dst, 0, 0, value),
+  ConstBytes(at, dst, text) => {
+    let index = indexOf(_pool, text);
+
+    if (index < 0) {
+      _pool.push(text);
+      index = _pool.len() - 1;
+    }
+    _line(at, "CONST_BYTES", dst, 0, 0, index)
+  },
+  Move(at, dst, src) => _line(at, "MOV", dst, src, 0, 0),
+  Unary(at, op, dst, src) => _line(at, _op(op), dst, src, 0, 0),
+  Binary(at, op, dst, left, right) => _line(at, _op(op), dst, left, right, 0),
+  GlobalGet(at, dst, id) => _line(at, "GLOBAL_GET", dst, 0, 0, id),
+  GlobalSet(at, id, src) => _line(at, "GLOBAL_SET", src, 0, 0, id),
+  Call(at, dst, function, first, count) => _line(at, "CALL", dst, first, count, function),
+  CallNative(at, dst, native, first, count) =>
+    _line(at, "CALL_NATIVE", dst, first, count, _import(native)),
+  FunctionConst(at, dst, function, first, count) =>
+    _line(at, count == 0 ? "CONST_FUN" : "CLOSURE", dst, first, count, function),
+  CallIndirect(at, dst, callee, first, count) => _line(at, "CALLR", dst, callee, count, first),
+  Box(at, dst, src) => _line(at, "TO_DYN", dst, src, 0, 0),
+  Unbox(at, dst, src) => _line(at, match (_function.regs[dst]) {
+    I32 => "FROM_DYN_I32", Bool => "FROM_DYN_BOOL", _ => "FROM_DYN_PTR",
+  }, dst, src, 0, 0),
+  ArrayNew(at, dst, length) => _line(at, "ARRAY_NEW", dst, length, 0, 0),
+  ArrayGet(at, dst, array, index) => _line(at, "ARRAY_GET", dst, array, index, 0),
+  ArraySet(at, array, index, value) => _line(at, "ARRAY_SET", value, array, index, 0),
+  ArrayResize(at, array, length) => _line(at, "ARRAY_RESIZE", 0, array, length, 0),
+  Slice(at, dst, source, first) => _line(at, "BYTES_SLICE", dst, source, first, 0),
+  StructNew(at, dst) => _line(at, "STRUCT_NEW", dst, 0, 0, 0),
+  EnumNew(at, dst, tag, first, count) =>
+    _line(at, "ENUM_NEW", dst, (count == 0) ? 0 : first, count, tag),
+  StructGet(at, dst, record, field) => _line(at, "STRUCT_GET", dst, record, 0, field),
+  StructSet(at, record, field, value) => _line(at, "STRUCT_SET", value, record, 0, field),
+  NullCheck(at, reg) => _line(at, "NULL_CHECK", reg, 0, 0, 0),
+} };
+
+/* Writes what a jump at `at` from block `source` to `target` does to the try depth: an `ENDTRY` for
+ * each region it leaves, then a `TRY` for each it enters, the outermost first. */
+let _transitions = fn(at: I32, source: I32, target: I32): Void {
+  let crossing = _crossing(_function, source, target);
+  let i = 0;
+
+  while (i < crossing[0]) {
+    _line(at, "ENDTRY", 0, 0, 0, 0);
+    i++;
+  }
+  i = 1;
+
+  while (i < crossing.len()) {
+    let region = _function.regions[crossing[i]];
+    _line(at, "TRY", region.payload, 0, 0, _starts[region.handler] - (_code.len() + 1));
+    i++;
+  }
+};
+
+let _emitFunction = fn(function: Function, id: I32): Bytes {
+  _function = function;
+  _functionId = id;
+  _regTypes = [];
+  _code = [];
+  _starts = [];
+  let i = 0;
+
+  while (i < function.blocks.len()) {
+    _starts.push(0);
+    i++;
+  }
+  i = 0;
+  let pc = 0;
+
+  while (i < function.order.len()) {
+    let id = function.order[i];
+    let block = function.blocks[id];
+    _starts[id] = pc;
+    pc += block.insns.len();
+    if (block.end != null) { pc += _endSize(function, i, block.end); }
+    i++;
+  }
+  i = 0;
+
+  while (i < function.regs.len()) {
+    _regTypes.push(_vmType(function.regs[i]));
+    i++;
+  }
+  i = 0;
+
+  while (i < function.order.len()) {
+    let block = function.blocks[function.order[i]];
+    let j = 0;
+
+    while (j < block.insns.len()) {
+      _insn(block.insns[j]);
+      j++;
+    }
+
+    if (block.end != null) {
+      match (block.end) {
+        Return(at, value) => _line(at, "RET", value, 0, 0, 0),
+        Throw(at, value) => _line(at, "THROW", value, 0, 0, 0),
+        Jump(at, target) => {
+          _transitions(at, function.order[i], target);
+          if (!_next(function, i, target)) { _jump(at, "JMP", 0, target); }
+        },
+        Branch(at, condition, then, otherwise) => {
+          _jump(at, "JMP_IF", condition, then);
+          if (!_next(function, i, otherwise)) { _jump(at, "JMP", 0, otherwise); }
+        },
+      };
+    }
+    i++;
+  }
+  join([
+    "func[" + intText(id) + "] nregs=" + intText(_regTypes.len())
+    + (function.captures == 0 ? "" : " cap_start=" + intText(function.nparams)) + " nargs="
+    + intText(function.nparams) + " reg_types=[" + _list(_regTypes)
+    + "]\n",
+    join(_code),
+  ])
+};
+
+export let emit = fn(program: Program): Bytes {
+  _types = [];
+  _sigs = [];
+  _lines = [];
+  _pool = [];
+  _atoms = [];
+  _imports = [];
+  _nominals = program.nominals;
+  let structs: Array<Bytes> = [];
+  let enums: Array<Bytes> = [];
+  let n = 0;
+
+  let records = 0;
+
+  // Records and enums are numbered apart, each in the order of its own signature table.
+  while (n < _nominals.len()) {
+    let isEnum = _nominals[n].isEnum;
+    _types.push(isEnum ? "ENUM(" + intText(n - records) + ")" : "STRUCT(" + intText(records) + ")");
+    if (!isEnum) { records++; }
+    n++;
+  }
+  n = 0;
+
+  while (n < _nominals.len()) {
+    if (_nominals[n].isEnum) {
+      let cases: Array<Bytes> = [];
+      let c = 0;
+
+      while (c < _nominals[n].cases.len()) {
+        cases.push("[" + _list(_vmTypes(_nominals[n].cases[c].fields)) + "]");
+        c++;
+      }
+      enums.push("[" + _list(cases) + "]");
+    } else {
+      let fields = _vmTypes(_nominals[n].fields);
+      let layout = "named=0 mutable=1 fields=[" + _list(fields) + "]";
+      structs.push("{ nfields=" + intText(fields.len()) + " " + layout + " }");
+    }
+    n++;
+  }
+  let globals: Array<Bytes> = [];
+  let i = 0;
+
+  while (i < program.globals.len()) {
+    globals.push(_vmType(program.globals[i]));
+    i++;
+  }
+  let functions: Array<Bytes> = [];
+  i = 0;
+
+  while (i < program.functions.len()) {
+    functions.push(_emitFunction(program.functions[i], i));
+    i++;
+  }
+  let signatures: Array<Bytes> = [];
+  i = 0;
+
+  while (i < _sigs.len()) {
+    signatures.push(_signature(_sigs[i]));
+    i++;
+  }
+  join([
+    ".jlo module version=1 features=[GLOBALS,LINE_TABLE" + (enums.len() == 0 ? "" : ",ENUM_SCHEMA")
+    + (_imports.len() == 0 ? "" : ",IMPORTS")
+    + (_pool.len() == 0 ? "" : ",CONSTBYTES") + "] entry=0\n",
+    "types: [" + _list(_types) + "]\n",
+    "sigs: [" + _list(signatures) + "]\n",
+    "atoms: [" + _list(_atoms) + "]\n",
+    "struct_sigs: [" + _list(structs) + "]\n",
+    (enums.len() == 0) ? "" : "enum_sigs: [" + _list(enums) + "]\n",
+    (_pool.len() == 0) ? "" : "const_bytes: [" + _escapedPool() + "]\n",
+    (_imports.len() == 0) ? "" : "imports: [" + _list(_imports) + "]\n",
+    "globals: [" + _list(globals) + "]\n",
+    "source_files: [" + _list(sourcePaths) + "]\n",
+    "lines: [" + _list(_lines) + "]\n",
+    join(functions),
+  ])
+};

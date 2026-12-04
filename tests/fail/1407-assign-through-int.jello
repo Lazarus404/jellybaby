@@ -1,0 +1,2 @@
+// error: 2:1: only a record's fields can be assigned, not a member of I32 [E0103]
+1.x = 2;

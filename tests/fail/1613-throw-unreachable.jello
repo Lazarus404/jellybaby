@@ -1,0 +1,6 @@
+// error: 4:3: unreachable statement [E0701]
+let stop = fn(): I32 {
+  throw "a";
+  let y = 1;
+  y
+};

@@ -1,0 +1,23 @@
+program
+  fn @1 make(%0 n: i32) -> E
+    tail
+      if: E
+        condition
+          eq.i32: bool
+            local %0: i32
+            i32 0: i32
+        then
+          enum.new A: E
+        else
+          enum.new C: E
+            local %0: i32
+            bytes "c": bytes
+  global g0 all: array<E>
+    array.literal: array<E>
+      enum.new A: E
+      enum.new B: E
+        i32 7: i32
+      call @1: E
+        i32 2: i32
+  array.len: i32
+    global g0: array<E>

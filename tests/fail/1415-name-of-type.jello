@@ -1,0 +1,7 @@
+// error: 4:1: duplicate top-level name: P [E0302]
+// error: 6:21: P is read by f before P's initialiser is checked; annotate P [E0304]
+typedef P = { let x: I32; };
+let P = 1;
+let y = P + true;
+let f = fn(): I32 { P };
+f()

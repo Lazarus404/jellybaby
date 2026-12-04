@@ -1,0 +1,2 @@
+// error: 2:1: Bytes.slice takes 2 arguments [E0600]
+"x".slice(1)

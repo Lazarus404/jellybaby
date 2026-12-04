@@ -1,0 +1,68 @@
+program
+  fn @1 h(%0 r: R) -> i32
+    let %1 q: R
+      local %0: R
+    expression
+      block: i32
+        const %2 record: R
+          local %1: R
+        field.set 0: i32
+          local %2: R
+          add.wrap: i32
+            tuple.get 0: i32
+              local %2: R
+            i32 2: i32
+    expression
+      field.set 0: i32
+        local %0: R
+        add.wrap: i32
+          tuple.get 0: i32
+            local %0: R
+          i32 1: i32
+    let %3 a: i32
+      sub.wrap: i32
+        field.set 0: i32
+          local %1: R
+          add.wrap: i32
+            tuple.get 0: i32
+              local %1: R
+            i32 1: i32
+        i32 1: i32
+    expression
+      block: i32
+        const %4 record: R
+          array.get: R
+            tuple.get 0: array<R>
+              global g1: S
+            i32 0: i32
+        field.set 0: i32
+          local %4: R
+          add.wrap: i32
+            tuple.get 0: i32
+              local %4: R
+            i32 1: i32
+    expression
+      block: i32
+        const %5 record: R
+          array.get: R
+            tuple.get 0: array<R>
+              global g1: S
+            local %3: i32
+        field.set 0: i32
+          local %5: R
+          add.wrap: i32
+            tuple.get 0: i32
+              local %5: R
+            i32 1: i32
+    tail
+      tuple.get 0: i32
+        local %1: R
+  global g0 g: R
+    tuple: R
+      i32 1: i32
+  global g1 s: S
+    tuple: S
+      array.literal: array<R>
+        global g0: R
+  call @1: i32
+    global g0: R

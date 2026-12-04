@@ -1,0 +1,9 @@
+let g = "a";
+
+let f = fn(): Bytes {
+  let s = "b";
+  s += "c";
+  g += s;
+  g
+};
+f()

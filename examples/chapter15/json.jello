@@ -1,0 +1,54 @@
+enum Json {
+  Nothing;
+  Flag(value: Bool);
+  Number(value: I32);
+  Text(value: Bytes);
+  List(items: Array<Json>);
+  Object(keys: Array<Bytes>, values: Array<Json>);
+}
+
+let digits = fn(n: I32): Bytes {
+  let text = "0123456789".slice(n % 10, 1);
+  n < 10 ? text : digits(n / 10) + text
+};
+
+// Writes `json` with each nested item on a line of its own, two spaces further in than `indent`.
+let print = fn(json: Json, indent: Bytes): Bytes {
+  match (json) {
+    Nothing => "null",
+    Flag(value) => value ? "true" : "false",
+    Number(value) => value < 0 ? "-" + digits(-value) : digits(value),
+    Text(value) => "\"" + value + "\"",
+    List(items) => {
+      if (items.len() == 0) { return "[]"; }
+      let inner = indent + "  ";
+      let out = "[\n";
+      let i = 0;
+
+      while (i < items.len()) {
+        out += inner + print(items[i], inner) + (i + 1 < items.len() ? ",\n" : "\n");
+        i++;
+      }
+      out + indent + "]"
+    },
+    Object(keys, values) => {
+      if (keys.len() == 0) { return "{}"; }
+      let inner = indent + "  ";
+      let out = "{\n";
+      let i = 0;
+
+      while (i < keys.len()) {
+        let entry = "\"" + keys[i] + "\": " + print(values[i], inner);
+        out += inner + entry + (i + 1 < keys.len() ? ",\n" : "\n");
+        i++;
+      }
+      out + indent + "}"
+    },
+  }
+};
+
+let tags = Json.List([Json.Text("compiler"), Json.Text("book")]);
+let size = Json.Object(["lines", "change"], [Json.Number(4500), Json.Number(-12)]);
+let names = ["name", "tags", "size", "draft", "parent", "notes"];
+let values = [Json.Text("jellybaby"), tags, size, Json.Flag(false), Json.Nothing, Json.List([])];
+print(Json.Object(names, values), "") + "\n"

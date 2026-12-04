@@ -1,0 +1,3 @@
+let words = ["a", "bc"];
+let flags = [true, false];
+words[1].len() * 10 + (flags[0] ? 1 : 0)

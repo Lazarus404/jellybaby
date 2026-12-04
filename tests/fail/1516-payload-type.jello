@@ -1,0 +1,5 @@
+// error: 3:16: wrong payload type for enum variant E.A [E0400]
+enum E { A(value: I32); B(x: I32, y: Bool); }
+let e: E = E.A(true);
+let f: E = E.B(false, 1);
+0

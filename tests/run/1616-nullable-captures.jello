@@ -1,0 +1,26 @@
+let f = fn(p: ?I32, b: ?Bool, s: ?Bytes): I32 {
+  let g = fn(): I32 { (p ?? 7) + ((b ?? false) ? 100 : 0) + (s ?? "abc").len() };
+
+  let h = fn(): I32 {
+    let inner = fn(): I32 { (p ?? 1) * 2 };
+    inner() + g()
+  };
+  h()
+};
+
+let narrowed = fn(p: ?I32): I32 {
+  let x = p;
+  if (x == null) { return 0; }
+  let g = fn(): I32 { x + 1 };
+  g()
+};
+
+let caught = fn(): Bytes {
+  try {
+    throw "boom";
+  } catch (e) {
+    let g = fn(): Bytes { e as Bytes };
+    g()
+  }
+};
+f(1, true, null) + f(null, null, "hello") + narrowed(1) + narrowed(null) + caught().len()

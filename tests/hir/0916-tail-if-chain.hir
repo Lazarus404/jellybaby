@@ -1,0 +1,24 @@
+program
+  fn @1 sign(%0 x: i32) -> i32
+    if
+      condition
+        lt.s.i32: bool
+          local %0: i32
+          i32 0: i32
+      then
+        return
+          i32 -1: i32
+      else
+        if
+          condition
+            gt.s.i32: bool
+              local %0: i32
+              i32 0: i32
+          then
+            return
+              i32 1: i32
+          else
+            return
+              i32 0: i32
+  call @1: i32
+    i32 -4: i32

@@ -1,0 +1,4 @@
+// error: 3:21: the function returns I32, but this value is Null [E0400]
+let f = fn(): Void {};
+let g = fn(): I32 { f() };
+g()

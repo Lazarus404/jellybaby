@@ -1,0 +1,4 @@
+// error: 4:1: wrong indirect call argument count [E0600]
+let f = fn(value: I32): I32 { value };
+let g = f;
+g()

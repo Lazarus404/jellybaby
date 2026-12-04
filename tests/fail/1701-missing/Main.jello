@@ -1,0 +1,3 @@
+// error: 2:1: module b.Nope not found: tests/fail/1701-missing/b/Nope.jello [E0200]
+import { q } from b.Nope;
+q

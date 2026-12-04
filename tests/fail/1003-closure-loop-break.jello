@@ -1,0 +1,5 @@
+// error: 3:27: break outside loop [E0307]
+while (true) {
+  let stop = fn(): Void { break; };
+  break;
+}

@@ -1,0 +1,3 @@
+let double = fn(value: I32): I32 { value * 2 };
+let apply = fn(function: (I32) -> I32, value: I32): I32 { function(value) };
+apply(double, 21)

@@ -1,0 +1,4 @@
+package m;
+
+export let b: I32 = true;
+let d: Bool = 1;

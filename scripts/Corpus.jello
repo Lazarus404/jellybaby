@@ -1,0 +1,218 @@
+import { run } from std.io.Command;
+import { exists, makeDirs, readText, writeText } from std.io.File;
+import { filesUnder } from std.io.Path;
+import { endsWith, indexOf, indexOfFrom, startsWith } from std.core.Bytes;
+import { isProgram, jloTool, line, rest, say, testName, trapped } from Runs;
+
+/* Runs the tests and examples of chapter N, the first argument, against that chapter's compiler,
+ * which it builds with jelloc first, unless `--compiler PATH` names one already built. */
+
+let chapter = "6";
+let compiler = "";
+let previous = "";
+
+for (word in System.args) {
+  if (previous == "--compiler") {
+    compiler = word;
+  } else if (word != "--compiler") {
+    chapter = word;
+  }
+  previous = word;
+}
+let build = compiler == "";
+if (build) { compiler = "build/jb" + chapter + ".jlo"; }
+let chapterNumber = 0;
+for (c in chapter) { chapterNumber = chapterNumber * 10 + c - "0".code; }
+let passed = 0;
+let failed = 0;
+
+let report = fn(ok: Bool, section: Bytes, name: Bytes, why: Bytes = ""): Void {
+  say((ok ? "ok   " : "FAIL ") + section + " " + name + (ok ? "" : ": " + why));
+  if (ok) { passed++; } else { failed++; }
+};
+
+let ours = fn(file: Bytes, flag: Bytes) {
+  run(flag == "" ? ["jello", compiler, file] : ["jello", compiler, file, flag], [])
+};
+
+// Returns the chapter a test arrives in, from the first two digits of its name.
+let chapterOf = fn(file: Bytes): I32 {
+  let name = testName(file);
+  (name.get(0) - "0".code) * 10 + name.get(1) - "0".code
+};
+
+/* Returns the programs of the tests in `tests/KIND` that this chapter has: each test of one file,
+ * and the `Main.jello` of each directory. */
+let programs = fn(kind: Bytes): Array<Bytes> {
+  let found: Array<Bytes> = [];
+
+  for (file in filesUnder("tests/" + kind, ".jello")) {
+    if (isProgram(file) && (chapterOf(file) <= chapterNumber)) { found.push(file); }
+  }
+  found
+};
+
+// Returns the first line of `text` without its stage label or the `file:` before the position.
+let firstDiagnostic = fn(text: Bytes, file: Bytes): Bytes {
+  let first = line(text);
+  let unlabelled = rest(first, first.indexOf("\t") + 1);
+  unlabelled.startsWith(file + ":") ? rest(unlabelled, file.len() + 1) : unlabelled
+};
+
+let expectedError = fn(file: Bytes): Bytes {
+  let first = line(readText(file));
+  rest(first, first.indexOf("// error: ") + 10)
+};
+
+/* Returns a run's output, or `trap KIND` if it trapped, so that both compilers' runs compare. A
+ * run that failed otherwise, such as a module the VM would not load, gives its error. */
+let normalRun = fn(status: I32, out: Bytes, err: Bytes, module: Bytes, file: Bytes): Bytes {
+  if (status == 0) { return out; }
+  if (err.indexOf("TRAP code=") < 0) { return "failed: " + err; }
+  trapped(err, module, file, chapterNumber >= 11)
+};
+
+/* Compiles the program in `file`, with at most `maxRegs` registers a function if that is not
+ * empty, assembles it and runs it, and returns what the run gives, as a .out file holds it. */
+let runOutput = fn(file: Bytes, name: Bytes, maxRegs: Bytes): Bytes {
+  let text = "build/" + name + ".jlo.txt";
+  let module = "build/" + name + ".jlo";
+  let compile = ["jello", compiler, file, "--out", text];
+
+  if (maxRegs != "") {
+    compile.push("--max-regs");
+    compile.push(maxRegs);
+  }
+  let (compiled, _, compileErr) = run(compile, []);
+  if (compiled != 0) { return "failed to compile: " + line(compileErr); }
+  let (assembled, _, asmErr) = run([jloTool(), "asm", text, "-o", module], []);
+  if (assembled != 0) { return "failed to assemble: " + line(asmErr); }
+  let (ran, out, err) = run([jloTool(), "run", "--print", "--fuel", "10000000", module], []);
+  normalRun(ran, out, err, module, file)
+};
+
+// Returns the registers that the functions of a module, given as text, use in all.
+let registersIn = fn(text: Bytes): I32 {
+  let total = 0;
+  let at = text.indexOf(" nregs=");
+
+  while (at >= 0) {
+    let i = at + 7;
+    let count = 0;
+
+    while ((text.get(i) >= "0".code) && (text.get(i) <= "9".code)) {
+      count = count * 10 + text.get(i) - "0".code;
+      i++;
+    }
+    total += count;
+    at = text.indexOfFrom(" nregs=", i);
+  }
+  total
+};
+
+makeDirs("build");
+
+if (build) {
+  let (built, _, buildErr) = run(["jelloc", "src/chapter" + chapter + "/Main.jello", "--out",
+    compiler], []);
+
+  if (built != 0) {
+    say("FAIL build: " + line(buildErr));
+    System.exit(1);
+  }
+}
+
+let files: Array<Bytes> = [];
+let n = 4;
+
+while (n <= chapterNumber) {
+  let dir = "examples/chapter" + (n < 10 ? "0" : "") + Std.string(n);
+  if (exists(dir)) { for (file in filesUnder(dir, ".jello")) { files.push(file); } }
+  n++;
+}
+
+// A test belongs to the chapter its number names, and to every chapter after it.
+for (file in filesUnder("tests", ".jello")) {
+  if (chapterOf(file) <= chapterNumber) { files.push(file); }
+}
+for (file in filesUnder("src/chapter" + chapter, ".jello")) { files.push(file); }
+
+for (file in files) {
+  if (file.endsWith("/check.jello")) { continue; }
+  let (status, out, err) = ours(file, "--lex");
+  let (wantStatus, wantOut, wantErr) = run(["jelloc", file, "--lex"], []);
+  let lexed = (status == wantStatus) && (out == wantOut) && (line(err) == line(wantErr));
+  report(lexed, "lex", file, line(err) + " / " + line(wantErr));
+  if (readText(file).startsWith("// lex only")) { continue; }
+
+  let (parsed, _, parseErr) = ours(file, "--parse");
+  let (wantParsed, _, wantParseErr) = run(["jelloc", file, "--parse"], []);
+  let agrees = (parsed == wantParsed) && (line(parseErr) == line(wantParseErr));
+  report(agrees, "parse", file, line(parseErr) + " / " + line(wantParseErr));
+  if (parsed != 0) { continue; }
+
+  let (_, ast, _) = ours(file, "--ast");
+  writeText("build/corpus.ast.jello", ast);
+  let (again, astAgain, astErr) = ours("build/corpus.ast.jello", "--ast");
+  report((again == 0) && (ast == astAgain), "ast", file, line(astErr));
+}
+
+let registers = 0;
+
+for (file in programs("run")) {
+  let name = testName(file);
+  let want = readText("tests/run/" + name + ".out");
+
+  if ((chapterNumber < 11) && want.startsWith("trap ")) {
+    let at = want.indexOf(" at ");
+    if (at >= 0) { want = want.slice(0, at) + "\n"; }
+  }
+  let got = runOutput(file, name, "");
+  report(got == want, "run", name, line(got));
+
+  // From chapter 18 every program also runs with as few registers as it can, so that it spills.
+  if ((chapterNumber >= 18) && (got == want)) {
+    registers += registersIn(readText("build/" + name + ".jlo.txt"));
+    let spilled = runOutput(file, name, "0");
+    report(spilled == want, "spill", name, line(spilled));
+  }
+}
+
+for (file in programs("fail")) {
+  let want = expectedError(file);
+  let (_, _, err) = ours(file, "");
+  let (theirs, _, theirErr) = run(["jelloc", file, "--out", "build/fail.jlo"], []);
+  // From chapter 11 every error must match, not just the first.
+  let agrees = (firstDiagnostic(err, file) == want) && (firstDiagnostic(theirErr, file) == want)
+    && ((chapterNumber < 11) || (err == theirErr));
+  report(agrees && (theirs != 0), "fail", file, line(err) + " / " + line(theirErr));
+}
+
+if (chapterNumber >= 7) {
+  for (file in programs("hir")) {
+    let (status, out, err) = ours(file, "--hir");
+    let (theirs, theirOut, theirErr) = run(["jelloc", file, "--hir"], []);
+    let want = readText("tests/hir/" + testName(file) + ".hir");
+    report((status == 0) && (theirs == 0) && (out == want) && (theirOut == want), "hir", file,
+      line(err + theirErr));
+  }
+}
+
+/* Checks this chapter's own goldens, which hold what flag `--KIND` prints for a run test, in
+ * `tests/golden/NAME.KIND`. */
+let goldens = fn(kind: Bytes): Void {
+  for (golden in filesUnder("tests/golden", "." + kind)) {
+    if (chapterOf(golden) != chapterNumber) { continue; }
+    let name = testName(golden);
+    let base = "tests/run/" + name.slice(0, name.len() - kind.len() - 1);
+    let file = exists(base + ".jello") ? base + ".jello" : base + "/Main.jello";
+    let (status, out, err) = ours(file, "--" + kind);
+    report((status == 0) && (out == readText(golden)), kind, file, line(err));
+  }
+};
+goldens("ir");
+goldens("jlo");
+
+if (chapterNumber >= 18) { say("registers: " + Std.string(registers) + " in the run tests"); }
+say("corpus: " + Std.string(passed) + " passed, " + Std.string(failed) + " failed");
+System.exit(failed == 0 ? 0 : 1);

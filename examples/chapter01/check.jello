@@ -1,0 +1,67 @@
+import { run } from std.io.Command;
+import { writeText } from std.io.File;
+import { trim, contains } from std.core.Bytes;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : ".";
+let failed = false;
+
+let say = fn(line: Bytes): Void {
+  writeText("/dev/stdout", line + "\n");
+};
+
+let assemble = fn(name: Bytes): Void {
+  run(["jlo_tool", "asm", dir + "/" + name + ".jlo.txt", "-o",
+      dir + "/" + name + ".jlo"], []);
+};
+
+let check = fn(name: Bytes, want: Bytes): Void {
+  assemble(name);
+  let (status, out, _) = run(["jlo_tool", "run", "--print",
+      dir + "/" + name + ".jlo"], []);
+  let got = out.trim();
+  if (status == 0 && got == want) {
+    say("ok   " + name + " -> " + got);
+  } else {
+    say("FAIL " + name + ": expected " + want + ", got " + got);
+    failed = true;
+  }
+};
+
+let rejected = fn(name: Bytes): Void {
+  assemble(name);
+  let (status, _, _) = run(["jlo_tool", "run",
+      dir + "/" + name + ".jlo"], []);
+  if (status != 0) {
+    say("ok   " + name + " rejected");
+  } else {
+    say("FAIL " + name + ": the VM accepted a broken module");
+    failed = true;
+  }
+};
+
+let stoppedByFuel = fn(name: Bytes): Void {
+  assemble(name);
+  let (_, out, _) = run(["jlo_tool", "run", dir + "/" + name + ".jlo",
+      "--fuel", "100000"], []);
+  if (out.contains("TRAP code=FUEL")) {
+    say("ok   " + name + " stopped by fuel");
+  } else {
+    say("FAIL " + name + " was not stopped by fuel");
+    failed = true;
+  }
+};
+
+check("ret42", "42");
+check("add", "5");
+check("double", "42");
+check("small", "100");
+check("fib", "6765");
+rejected("badjump");
+rejected("badtype");
+stoppedByFuel("spin");
+
+if (failed) {
+  say("some checks failed");
+  System.exit(1);
+}
+"all checks ok"

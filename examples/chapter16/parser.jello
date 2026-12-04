@@ -1,0 +1,36 @@
+let text = fn(n: I32): Bytes {
+  if (n < 0) { return "-" + text(-n); }
+  let digits = "0123456789";
+  if (n < 10) { return digits.slice(n, 1); }
+  text(n / 10) + digits.slice(n % 10, 1)
+};
+
+let parse = fn(input: Bytes): I32 {
+  let total = 0;
+  let number = 0;
+  let digits = 0;
+  let i = 0;
+
+  while (i < input.len()) {
+    let c = input.get(i);
+
+    if ((c >= "0".code) && (c <= "9".code)) {
+      number = number * 10 + c - "0".code;
+      digits++;
+    } else if ((c == "+".code) && (digits > 0)) {
+      total += number;
+      number = 0;
+      digits = 0;
+    } else {
+      throw "unexpected " + input.slice(i, 1) + " at " + text(i);
+    }
+    i++;
+  }
+  if (digits == 0) { throw "unexpected end at " + text(i); }
+  total + number
+};
+
+let attempt = fn(input: Bytes): Bytes {
+  try { text(parse(input)) } catch (e) { e as Bytes }
+};
+attempt("1+2+39") + ", " + attempt("1+2+x") + ", " + attempt("4+")

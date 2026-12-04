@@ -1,0 +1,61 @@
+program
+  fn @1 f(%0 e: E) -> i32
+    tail
+      block: i32
+        const %1 match: E
+          local %0: E
+        const %2 match.tag: i32
+          enum.tag: i32
+            local %1: E
+        let %3 match.bound: ?i32
+          null: ?i32
+        if: i32
+          condition
+            or: bool
+              and: bool
+                eq.i32: bool
+                  local %2: i32
+                  i32 0: i32
+                block: bool
+                  expression
+                    assign %3: ?i32
+                      enum.field A.0: ?i32
+                        local %1: E
+                  bool true: bool
+              and: bool
+                eq.i32: bool
+                  local %2: i32
+                  i32 1: i32
+                block: bool
+                  expression
+                    assign %3: ?i32
+                      enum.field B.0: ?i32
+                        local %1: E
+                  bool true: bool
+          then
+            block: i32
+              const %4 v: ?i32
+                local %3: ?i32
+              block: i32
+                const %5 ??: ?i32
+                  local %4: ?i32
+                if: i32
+                  condition
+                    is_null: bool
+                      local %5: ?i32
+                  then
+                    i32 7: i32
+                  else
+                    unwrap.known: i32
+                      local %5: ?i32
+          else
+            block: i32
+              i32 0: i32
+  add.wrap: i32
+    call @1: i32
+      enum.new B: E
+        null: ?i32
+    call @1: i32
+      enum.new A: E
+        present: ?i32
+          i32 2: i32

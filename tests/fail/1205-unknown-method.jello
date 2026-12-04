@@ -1,0 +1,2 @@
+// error: 2:1: unknown method qwertyuiop of Bytes [E0800]
+"x".qwertyuiop()

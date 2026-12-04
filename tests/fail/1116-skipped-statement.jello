@@ -1,0 +1,6 @@
+// error: 2:15: ParseError: expected ')', found '2' [E0100]
+let x = foo(1 2 return 3 + 4 + 5);
+let a = 1 2 "{" ;
+let c = ;
+let d = (1 2 while (true) { break; } + 1 + 2);
+let e = ;

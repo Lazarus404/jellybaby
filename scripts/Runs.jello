@@ -1,0 +1,65 @@
+import { run } from std.io.Command;
+import { writeText } from std.io.File;
+import { getEnv } from std.io.Env;
+import { endsWith, indexOf, split, startsWith } from std.core.Bytes;
+
+// Helpers that the test scripts share for reading what a run printed.
+
+export let say = fn(text: Bytes): Void { writeText("/dev/stdout", text + "\n"); };
+
+/* Returns the name of the test that `file` belongs to, such as `1701-modules`. A test is either
+ * one file, `tests/KIND/NAME.jello`, or a directory of modules, `tests/KIND/NAME/`. */
+export let testName = fn(file: Bytes): Bytes {
+  let part = file.split("/")[2];
+  part.endsWith(".jello") ? part.slice(0, part.len() - 6) : part
+};
+
+// Whether `file` is a test's program: the file of a test of one, or a directory's `Main.jello`.
+export let isProgram = fn(file: Bytes): Bool {
+  let depth = file.split("/").len();
+  (depth == 3) || ((depth == 4) && file.endsWith("/Main.jello"))
+};
+
+export let jloTool = fn(): Bytes {
+  let tool = getEnv("JLO_TOOL");
+  tool == "" ? "jlo_tool" : tool
+};
+
+// Returns the first line of `text`.
+export let line = fn(text: Bytes): Bytes {
+  let end = text.indexOf("\n");
+  end < 0 ? text : text.slice(0, end)
+};
+
+// Returns `text` from byte `start` to its end.
+export let rest = fn(text: Bytes, start: I32): Bytes { text.slice(start, text.len() - start) };
+
+/* Returns `trap KIND` for a run of `module`, compiled from `file`, that trapped and wrote `err`.
+ * With `placed`, a trap other than running out of fuel also says where it is, as `jello` reports
+ * it, and an uncaught throw what it threw. A place in `file` leaves out the file's path, and a
+ * place in another module keeps it. */
+export let trapped = fn(err: Bytes, module: Bytes, file: Bytes, placed: Bool): Bytes {
+  let kind = line(rest(err, err.indexOf("TRAP code=") + 10));
+  if (!placed || (kind == "FUEL")) { return "trap " + kind + "\n"; }
+  let (_, _, jelloErr) = run(["jello", module], []);
+  let first = line(jelloErr);
+  let placedAt = first.startsWith(file + ":") ? rest(first, file.len() + 1) : first;
+  let at = placedAt.slice(0, placedAt.indexOf(": jello: trap "));
+  let thrown = jelloErr.indexOf("\njello: thrown: ");
+  let uncaught = (kind == "UNCAUGHT_THROW") && (thrown >= 0);
+  let payload = uncaught ? " thrown " + line(rest(jelloErr, thrown + 16)) : "";
+  "trap " + kind + " at " + at + payload + "\n"
+};
+
+/* Returns where texts `a` and `b`, made by `aName` and `bName`, first differ: the line's number,
+ * then that line of each. Returns "" if they are the same. */
+export let firstDifference = fn(a: Bytes, aName: Bytes, b: Bytes, bName: Bytes): Bytes {
+  if (a == b) { return ""; }
+  let aLines = a.split("\n");
+  let bLines = b.split("\n");
+  let i = 0;
+  while ((i < aLines.len()) && (i < bLines.len()) && (aLines[i] == bLines[i])) { i++; }
+  let lineOf = fn(lines: Array<Bytes>): Bytes { i < lines.len() ? lines[i] : "(no line)" };
+  "line " + Std.string(i + 1) + "\n  " + aName + ": " + lineOf(aLines) + "\n  " + bName + ": "
+    + lineOf(bLines)
+};

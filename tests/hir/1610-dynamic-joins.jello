@@ -1,0 +1,11 @@
+let f = fn(c: Bool): I32 {
+  try {
+    throw 1;
+  } catch (e) {
+    let a = if (c) { e } else { null };
+    let b = e ?? e;
+    let d = e ?? null;
+    0
+  }
+};
+f(true)

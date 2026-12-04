@@ -1,0 +1,15 @@
+let calls = 0;
+let at = fn(i: I32): I32 {
+  calls++;
+  i
+};
+let change = fn(): I32 {
+  let xs = [1, 2, 3];
+  let i = 2;
+  xs[i] += 4;
+  let old = xs[at(0)]++;
+  let now = ++xs[at(1)];
+  let before = xs[i]--;
+  calls * 10000 + old * 1000 + now * 100 + before * 10 + xs[0] + xs[2]
+};
+change()

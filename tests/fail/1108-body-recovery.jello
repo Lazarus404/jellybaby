@@ -1,0 +1,10 @@
+// error: 3:11: unknown name: missing [E0300]
+let f = fn(n: I32): I32 {
+  let a = missing;
+  if (n > 0) {
+    a + true;
+    n + false;
+  }
+  zz;
+};
+f(1)

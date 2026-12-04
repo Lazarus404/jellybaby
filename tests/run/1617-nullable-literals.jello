@@ -1,0 +1,7 @@
+typedef R = { let v: I32; };
+let size = fn(r: ?R): I32 { r == null ? -1 : 5 };
+let xs: ?Array<I32> = [];
+let ys: ?Array<I32> = [1, 2];
+let q: ?R = null;
+let n: ?I32 = null ?? 0;
+size(null) + size({ v: 3 }) + (xs ?? [5]).len() + (ys ?? []).len() + (q ?? { v: 40 }).v + (n ?? 9)

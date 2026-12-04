@@ -1,0 +1,61 @@
+import { run } from std.io.Command;
+import { readText, writeText } from std.io.File;
+import { indexOf } from std.core.Bytes;
+import { getEnv } from std.io.Env;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : "examples/chapter19";
+let compiler = "build/jb19.jlo";
+// The jlo_tool to assemble with, which JLO_TOOL overrides.
+let jloTool = getEnv("JLO_TOOL") == "" ? "jlo_tool" : getEnv("JLO_TOOL");
+let failed = false;
+
+let say = fn(text: Bytes): Void { writeText("/dev/stdout", text + "\n"); };
+
+let check = fn(ok: Bool, name: Bytes): Void {
+  say((ok ? "ok   " : "FAIL ") + name);
+  if (!ok) { failed = true; }
+};
+
+/* The gap list on chapter 18 is the first listing, and on chapter 19 the last. Each is made
+ * again and compared with the listing kept. The middle one, gap-2.txt, is chapter 18 with only
+ * the if statement fixed, which no source directory holds, so it is kept but not made again. */
+let (before, gapBefore, _) = run(["jelloc", "run", "scripts/Gap.jello", "18"], []);
+check((before != 0) && (gapBefore == readText(dir + "/gap-1.txt")), "gap-1.txt");
+let (after, gapAfter, _) = run(["jelloc", "run", "scripts/Gap.jello", "19"], []);
+say(gapAfter);
+check((after == 0) && (gapAfter == readText(dir + "/gap-3.txt")), "gap-3.txt");
+
+// Returns what chapter 19's compiler and jelloc say of `file`: their errors, or what it prints.
+let results = fn(file: Bytes): Tuple<Bytes, Bytes> {
+  let (built, _, err) = run(["jello", compiler, file, "--out", "build/check.jlo.txt"], []);
+  let (_, _, asmErr) = built == 0
+    ? run([jloTool, "asm", "build/check.jlo.txt", "-o", "build/check.jlo"], []) : (1, "", err);
+  let (_, out, _) = run([jloTool, "run", "--print", "build/check.jlo"], []);
+  let (theirs, theirOut, theirErr) = run(["jelloc", "run", file], []);
+  (built == 0 ? out + asmErr : err, theirs == 0 ? theirOut : theirErr)
+};
+
+// An I32 function that can fall through without a value gives the same E0400 in both compilers.
+let (ours, theirs) = results(dir + "/fallthrough.jello");
+check((ours == theirs) && (ours.indexOf("[E0400]") > 0), "fallthrough.jello");
+
+// The two forms that were not supported yet now compile and agree with jelloc.
+let forms = [
+  ("let f = fn(x: I32): Void {\n  if (x < 0) { x; }\n};\nf(1);\n3",
+    "an if statement ending a function"),
+  ("typedef P = { let x: I32; };\nlet mk = fn(): P { { x: 1 } };\nlet c = true;\n"
+    + "let p = c ? mk() : { x: 2 };\np.x", "a record literal typed by another branch"),
+];
+
+for (form in forms) {
+  let (source, name) = form;
+  writeText("build/check-form.jello", source + "\n");
+  let (ours, theirs) = results("build/check-form.jello");
+  check(ours == theirs, name);
+}
+
+let (corpus, out, err) = run(["jelloc", "run", "scripts/Corpus.jello", "19", "--compiler",
+  "build/jb19.jlo"], []);
+writeText("/dev/stdout", out + err);
+if ((corpus != 0) || failed) { System.exit(1); }
+say("all checks ok");

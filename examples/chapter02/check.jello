@@ -1,0 +1,103 @@
+import { run } from std.io.Command;
+import { writeText } from std.io.File;
+import { contains, endsWith } from std.core.Bytes;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : ".";
+let failed = false;
+
+let say = fn(line: Bytes): Void {
+  writeText("/dev/stdout", line + "\n");
+};
+
+let chomp = fn(text: Bytes): Bytes {
+  let t = text.endsWith("\n") ? text.slice(0, text.len() - 1) : text;
+  t.endsWith("\r") ? t.slice(0, t.len() - 1) : t
+};
+
+let check = fn(name: Bytes, want: Bytes, args: Array<Bytes>): Void {
+  let argv = ["jelloc", "run", dir + "/" + name + ".jello"];
+  let i = 0;
+  while (i < args.len()) { argv.push(dir + "/" + args[i]); i++; }
+  let (status, out, err) = run(argv, []);
+  let got = chomp(out + err);
+  if (status == 0 && got == want) {
+    say("ok   " + name);
+  } else {
+    say("FAIL " + name);
+    say("  wanted: " + want);
+    say("  got:    " + got);
+    failed = true;
+  }
+};
+
+let fails = fn(name: Bytes, code: Bytes): Void {
+  let (status, out, err) = run(["jelloc", dir + "/" + name + ".jello",
+      "--out", "/dev/null"], []);
+  if (status != 0 && (out + err).contains("[" + code + "]")) {
+    say("ok   " + name + " fails with " + code);
+  } else {
+    say("FAIL " + name + ": expected error " + code);
+    failed = true;
+  }
+};
+
+let traps = fn(name: Bytes, kind: Bytes): Void {
+  let (status, out, err) = run(["jelloc", "run",
+      dir + "/" + name + ".jello"], []);
+  if (status != 0 && (out + err).contains("trap " + kind)) {
+    say("ok   " + name + " traps with " + kind);
+  } else {
+    say("FAIL " + name + ": expected trap " + kind);
+    failed = true;
+  }
+};
+
+let tableWant = [
+  " -10 C =   14 F",
+  "   0 C =   32 F",
+  "  10 C =   50 F",
+  "  20 C =   68 F",
+  "  30 C =   86 F",
+  "  40 C =  104 F",
+].join("\n");
+
+let wordsWant = [
+  "the 4", "quick 1", "brown 1", "fox 1", "jumps 1", "over 1",
+  "lazy 1", "dog 1", "end 1", "of 1", "story 1",
+  "14 words, 11 distinct",
+].join("\n");
+
+check("hello", "hello, world", []);
+check("values", "hello, 52, true", []);
+check("numbers", "3 2 -3 -2 true false true 74", []);
+check("text", "5 74 Jello! ell true 3 5", []);
+check("control", "sum of evens up to 10: 30", []);
+check("sign", "neg zero pos neg zero pos", []);
+check("functions", "49 25 3", []);
+check("fib", "6765", []);
+check("records", "3 readings, hottest is Cairo", []);
+check("sharing", "99 99 2", []);
+check("enums", "12", []);
+check("matching", "zero one many | letter a space something else", []);
+check("nullerr",
+    "1 | 42 | bad input: negative | bad input: Integer.parse: not I32",
+    []);
+check("narrowing", "5 missing 0", []);
+check("convert", "212 100", []);
+check("table", tableWant, []);
+check("wordcount", wordsWant, ["words.txt"]);
+
+fails("types", "E0400");
+fails("typo", "E0100");
+fails("colors", "E0700");
+fails("constant", "E0303");
+fails("argument", "E0600");
+fails("stray", "E0307");
+traps("bounds", "BOUNDS");
+traps("wrongas", "TYPE_MISMATCH");
+
+if (failed) {
+  say("some checks failed");
+  System.exit(1);
+}
+"all checks ok"

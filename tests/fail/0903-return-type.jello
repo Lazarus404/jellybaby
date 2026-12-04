@@ -1,0 +1,5 @@
+// error: 3:10: the function returns I32, but this value is Bool [E0400]
+let f = fn(): I32 {
+  return true;
+};
+f()

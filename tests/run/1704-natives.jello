@@ -1,0 +1,10 @@
+load { args_count, file_contents, file_write } from std;
+
+let count: () -> I32 = args_count;
+let read: (Bytes) -> Dynamic = file_contents;
+let write: (Bytes, Bytes) -> Bool = file_write;
+
+// No arguments, a file that is not there, and a write that succeeds.
+let missing = read("tests/run/no-such-file.txt") == null;
+let written = write("/dev/null", "ignored");
+count() + (missing ? 10 : 0) + (written ? 100 : 0)

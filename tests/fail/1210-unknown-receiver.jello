@@ -1,0 +1,2 @@
+// error: 2:1: unknown name zz in zz.len; import a module as zz to call its exports [E0300]
+zz.len()

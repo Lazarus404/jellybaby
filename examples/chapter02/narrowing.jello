@@ -1,0 +1,8 @@
+let length = fn(text: ?Bytes): I32 {
+  if (text == null) { return 0; }
+  text.len()
+};
+let both = fn(a: ?Bytes, b: ?Bytes): Bytes {
+  if ((a != null) && (b != null)) { a + b } else { "missing" }
+};
+`${length("jello")} ${both("x", null)} ${length(null)}`

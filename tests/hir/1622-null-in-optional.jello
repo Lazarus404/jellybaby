@@ -1,0 +1,11 @@
+let quiet = fn(): Void { };
+
+let f = fn(c: Bool): I32 {
+  let x = if (c) { 1 } else { return 2; };
+  let y = c ? 3 : { return 4; };
+  x + y
+};
+let g = fn(n: I32): Bool { n == quiet() };
+let h = fn(c: Bool): ?I32 { if (c) { return quiet(); } 1 };
+let k = fn(): ?I32 { let m: ?I32 = quiet(); m };
+f(true) + (h(false) ?? 0) + (k() ?? 5)

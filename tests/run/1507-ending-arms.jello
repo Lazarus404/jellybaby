@@ -1,0 +1,17 @@
+enum E { A; B(value: I32); C; }
+let first = fn(e: E): I32 {
+  let n = match (e) {
+    A => { return 1; },
+    B(value) => value,
+    C => 3,
+  };
+  n * 10
+};
+let second = fn(e: E): I32 {
+  match (e) {
+    A => { return 4; },
+    B(value) => { return value; },
+    C => { return 6; },
+  }
+};
+first(E.A) + first(E.B(5)) + second(E.C) + second(E.B(7))

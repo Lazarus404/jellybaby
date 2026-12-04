@@ -1,0 +1,3 @@
+let isEven = fn(n: I32): Bool { n == 0 || isOdd(n - 1) };
+let isOdd = fn(n: I32): Bool { n != 0 && isEven(n - 1) };
+isEven(10)

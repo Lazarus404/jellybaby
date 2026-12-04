@@ -1,0 +1,29 @@
+program
+  fn @1 quiet() -> null
+    tail
+      null: null
+  fn @2 g() -> null
+    try
+      body
+        expression
+          call @1: null
+      catch %0 e: Dynamic
+        expression
+          call @1: null
+    tail
+      null: null
+  fn @3 h(%1 n: i32) -> i32
+    try
+      body
+        throw
+          local %1: i32
+      catch %2 e: Dynamic
+        return
+          add.wrap: i32
+            from_dynamic: i32
+              local %2: dynamic
+            i32 1: i32
+  expression
+    call @2: null
+  call @3: i32
+    i32 4: i32

@@ -1,0 +1,12 @@
+program
+  if: i32
+    condition
+      gt.s.i32: bool
+        call.native std.args_count: i32
+        i32 0: i32
+    then
+      bytes.len: i32
+        call.native std.args_get: bytes
+          i32 0: i32
+    else
+      i32 0: i32

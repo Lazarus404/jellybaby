@@ -1,0 +1,49 @@
+program
+  fn @1 risky(%0 n: i32) -> i32
+    if
+      condition
+        gt.s.i32: bool
+          local %0: i32
+          i32 1: i32
+      then
+        throw
+          bytes "big": bytes
+    tail
+      local %0: i32
+  fn @2 safe(%1 n: i32) -> bytes
+    let %2 message: bytes
+      bytes "ok": bytes
+    try
+      body
+        expression
+          call @1: i32
+            local %1: i32
+      catch %3 e: Dynamic
+        expression
+          assign %2: bytes
+            from_dynamic: bytes
+              local %3: dynamic
+    try
+      body
+        throw
+          i32 1: i32
+      catch
+        expression
+          assign %2: bytes
+            bytes.concat: bytes
+              local %2: bytes
+              bytes "!": bytes
+    tail
+      local %2: bytes
+  fn @3 value(%4 n: i32) -> i32
+    tail
+      try: i32
+        body
+          block: i32
+            call @1: i32
+              local %4: i32
+        catch %5 e: Dynamic
+          block: i32
+            i32 -1: i32
+  call @2: bytes
+    i32 3: i32

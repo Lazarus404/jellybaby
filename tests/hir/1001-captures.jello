@@ -1,0 +1,11 @@
+let outer = fn(a: I32): () -> I32 {
+  let before = 1;
+  let x = 2;
+
+  let middle = fn(): () -> I32 {
+    let inner = fn(): I32 { x + a };
+    inner
+  };
+  middle()
+};
+outer(0)()

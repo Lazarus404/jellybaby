@@ -1,0 +1,11 @@
+package p;
+
+typedef Box = { let text: Bytes; };
+let _scale = 5;
+let _count = 10;
+
+let _box = fn(): Box { { text: "four" } };
+export let right = fn(): I32 {
+  _count++;
+  _box().text.len() * _scale + _count
+};

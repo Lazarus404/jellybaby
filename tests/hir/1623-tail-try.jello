@@ -1,0 +1,7 @@
+let quiet = fn(): Void { };
+let g = fn(): Void { try { quiet(); } catch (e) { quiet(); } };
+let h = fn(n: I32): I32 {
+  try { throw n; } catch (e) { return (e as I32) + 1; }
+};
+g();
+h(4)

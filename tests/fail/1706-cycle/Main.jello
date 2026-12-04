@@ -1,0 +1,3 @@
+// error: tests/fail/1706-cycle/a/B.jello:3:1: import cycle through tests/fail/1706-cycle/a/A.jello [E0203]
+import { x } from a.A;
+x

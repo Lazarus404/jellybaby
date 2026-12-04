@@ -1,0 +1,11 @@
+let text = fn(n: I32): Bytes {
+  if (n < 0) { return "-" + text(-n); }
+  let digits = "0123456789";
+  if (n < 10) { return digits.slice(n, 1); }
+  text(n / 10) + digits.slice(n % 10, 1)
+};
+let pick = fn(a: ?I32, b: ?I32, c: I32): I32 { a ?? b ?? c };
+let either = fn(a: ?Bytes, b: ?Bytes): ?Bytes { a ?? b };
+let plain = 5;
+let total = pick(null, null, 3) + pick(null, 20, 3) + pick(100, 20, 3) + (plain ?? 9);
+text(total) + " " + (either(null, "x") ?? "none") + " " + (either(null, null) ?? "none")

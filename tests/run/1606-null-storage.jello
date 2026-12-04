@@ -1,0 +1,36 @@
+let text = fn(n: I32): Bytes {
+  if (n < 0) { return "-" + text(-n); }
+  let digits = "0123456789";
+  if (n < 10) { return digits.slice(n, 1); }
+  text(n / 10) + digits.slice(n % 10, 1)
+};
+typedef Box = { let count: ?I32; let label: ?Bytes; let child: ?Box; };
+enum Slot { Empty; Full(value: ?I32); }
+let inner: Box = { count: 2, label: null, child: null };
+let outer: Box = { count: null, label: "out", child: inner };
+let counts: Array<?I32> = [1, null, 3];
+let slots: Array<Slot> = [Slot.Full(4), Slot.Full(null), Slot.Empty];
+let sum = fn(): I32 {
+  let total = 0;
+  let i = 0;
+
+  while (i < counts.len()) {
+    let count = counts[i];
+    if (count != null) { total += count; }
+    i++;
+  }
+  i = 0;
+
+  while (i < slots.len()) {
+    total += match (slots[i]) { Full(value) => value ?? 0, Empty => 100, };
+    i++;
+  }
+  total
+};
+let describe = fn(box: Box): Bytes {
+  let label = box.label ?? "none";
+  let child = box.child;
+  label + ((child == null) ? "" : "/" + describe(child))
+};
+counts[1] = 50;
+text(sum()) + " " + describe(outer) + " " + text(outer.child.count ?? 0)

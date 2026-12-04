@@ -1,0 +1,1 @@
+trap BOUNDS at tests/run/1706-trap-in-module/m/A.jello:4:49

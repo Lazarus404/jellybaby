@@ -1,0 +1,5 @@
+let a: A = { bs: [] };
+typedef B = { let items: Array<A>; };
+a.bs.push({ items: [a] });
+typedef A = { let bs: Array<B>; };
+a.bs.len() * 10 + a.bs[0].items[0].bs.len()

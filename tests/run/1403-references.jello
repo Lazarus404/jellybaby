@@ -1,0 +1,9 @@
+typedef P = { let x: I32; };
+let change = fn(p: P): Void { p.x += 1; };
+let p: P = { x: 1 };
+let alias = p;
+let ps = [p];
+alias.x += 10;
+ps[0].x += 100;
+change(p);
+p.x

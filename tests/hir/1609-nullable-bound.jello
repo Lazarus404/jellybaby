@@ -1,0 +1,3 @@
+enum E { A(v: ?I32); B(v: ?I32); C; }
+let f = fn(e: E): I32 { match (e) { A(v), B(v) => v ?? 7, C => 0 } };
+f(E.B(null)) + f(E.A(2))

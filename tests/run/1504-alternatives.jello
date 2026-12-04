@@ -1,0 +1,4 @@
+enum E { A; B; C; }
+let e: E = E.B;
+let first = match (e) { A, B => 1, C => 2, };
+first + match (3) { 1, 2, 3 => 4, _ => 5, }

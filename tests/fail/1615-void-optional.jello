@@ -1,0 +1,2 @@
+// error: 2:15: Void cannot be used as a value type [E0401]
+let none = fn(x: ?Void): I32 { 1 };

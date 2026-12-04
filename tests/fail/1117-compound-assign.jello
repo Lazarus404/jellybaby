@@ -1,0 +1,6 @@
+// error: 3:6: x is I32, but the value assigned is Bool [E0400]
+let x = 1;
+x += true;
+let s = "a";
+s += 1;
+let q: Bool = 1;

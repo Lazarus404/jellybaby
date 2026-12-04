@@ -1,0 +1,105 @@
+import { run } from std.io.Command;
+import { makeDirs, writeText } from std.io.File;
+import { getEnv } from std.io.Env;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : "examples/chapter09";
+let compiler = "build/jb9.jlo";
+let text = "build/check.jlo.txt";
+let module = "build/check.jlo";
+let reference = "build/check-reference.jlo";
+let failed = false;
+
+let say = fn(line: Bytes): Void { writeText("/dev/stdout", line + "\n"); };
+
+let firstLine = fn(text: Bytes): Bytes {
+  let end = text.indexOf("\n");
+  end < 0 ? text : text.slice(0, end)
+};
+
+let fail = fn(line: Bytes): Void {
+  say("FAIL " + line);
+  failed = true;
+};
+
+// Returns a run's output, or `trap KIND` if it trapped, so that both compilers' runs compare.
+let normalRun = fn(status: I32, out: Bytes, err: Bytes): Bytes {
+  let trap = err.indexOf("TRAP code=");
+  (status != 0) && (trap >= 0)
+    ? "trap " + firstLine(err.slice(trap + 10, err.len() - trap - 10)) + "\n" : out
+};
+
+let ours = fn(file: Bytes): Bytes {
+  let (compiled, _, err) = run(["jello", compiler, file, "--out", text], []);
+  if (compiled != 0) { return firstLine(err); }
+  let (assembled, _, asmErr) = run([jloTool, "asm", text, "-o", module], []);
+  if (assembled != 0) { return firstLine(asmErr); }
+  let (status, out, runErr) = run(
+    [jloTool, "run", "--print", "--fuel", "10000000", module], []);
+  normalRun(status, out, runErr)
+};
+
+let theirs = fn(file: Bytes): Bytes {
+  let (compiled, _, err) = run(["jelloc", file, "--out", reference], []);
+  if (compiled != 0) { return firstLine(err); }
+  let (status, out, runErr) = run(
+    [jloTool, "run", "--print", "--fuel", "10000000", reference], []);
+  normalRun(status, out, runErr)
+};
+
+let both = fn(name: Bytes, file: Bytes, want: Bytes): Void {
+  let got = ours(file);
+  let referenceOut = theirs(file);
+
+  if ((got == want) && (referenceOut == want)) {
+    say("ok   " + name + " -> " + firstLine(want));
+  } else { fail(name + ": " + firstLine(got) + " / jelloc: " + firstLine(referenceOut)); }
+};
+
+let rejects = fn(name: Bytes, file: Bytes): Void {
+  let (status, _, err) = run(["jello", compiler, file], []);
+  let (theirs, _, theirErr) = run(["jelloc", file, "--out", module], []);
+
+  if ((status == 1) && (theirs == 1) && (err == theirErr)) {
+    say("ok   " + name + " -> " + firstLine(err));
+  } else { fail(name + ": " + firstLine(err) + " / jelloc: " + firstLine(theirErr)); }
+};
+
+let notYet = fn(name: Bytes, source: Bytes, want: Bytes): Void {
+  writeText("build/not-yet.jello", source);
+  let (status, _, err) = run(["jello", compiler, "build/not-yet.jello"], []);
+  let (theirs, _, _) = run(["jelloc", "run", "build/not-yet.jello"], []);
+
+  if ((status == 1) && (err == want) && (theirs == 0)) {
+    say("ok   " + name + " not supported yet");
+  } else { fail(name + ": " + firstLine(err)); }
+};
+
+// The jlo_tool to assemble with, which JLO_TOOL overrides.
+let jloTool: Bytes = getEnv("JLO_TOOL") == "" ? "jlo_tool" : getEnv("JLO_TOOL");
+makeDirs("build");
+let (built, _, buildErr) = run(["jelloc", "src/chapter9/Main.jello", "--out", compiler], []);
+
+if (built != 0) {
+  say("FAIL build: " + firstLine(buildErr));
+  System.exit(1);
+}
+
+both("fib", dir + "/fib.jello", "6765\n");
+rejects("arity", dir + "/arity.jello");
+rejects("early", dir + "/early.jello");
+notYet("unannotated result", "let f = fn(x: I32) { x };\nf(1)",
+  "build/not-yet.jello:1:9: the result of f needs a type [E0403]\n"
+  + "let f = fn(x: I32) { x };\n        ^\n");
+notYet("if ending a function", "let f = fn(x: I32): Void {\n  if (x < 0) { x; }\n};\nf(1);",
+  "build/not-yet.jello:2:3: not supported yet: an if statement ending a function\n"
+  + "  if (x < 0) { x; }\n  ^\n");
+
+let (corpus, out, err) = run(["jelloc", "run", "scripts/Corpus.jello", "9"], []);
+writeText("/dev/stdout", out + err);
+if (corpus != 0) { failed = true; }
+
+if (failed) {
+  say("some checks failed");
+  System.exit(1);
+}
+say("all checks ok");

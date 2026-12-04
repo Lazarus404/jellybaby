@@ -1,0 +1,7 @@
+let chain = fn(x: ?I32, k: I32): I32 {
+  if ((x != null) && (k > 0) && (x > 1)) { return 1; }
+  if ((x != null) && (x > k)) { return x; }
+  if ((x == null) || (x < 0)) { return 0; }
+  x
+};
+chain(2, 1)

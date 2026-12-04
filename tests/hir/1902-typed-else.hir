@@ -1,0 +1,61 @@
+program
+  fn @1 flip(%0 p: Pair, %1 swap: bool) -> Pair
+    let %2 q: Pair
+      if: Pair
+        condition
+          local %1: bool
+        then
+          local %0: Pair
+        else
+          tuple: Pair
+            tuple.get 1: i32
+              local %0: Pair
+            tuple.get 0: i32
+              local %0: Pair
+    let %3 r: Pair
+      if: Pair
+        condition
+          gt.s.i32: bool
+            tuple.get 0: i32
+              local %2: Pair
+            i32 5: i32
+        then
+          block: Pair
+            local %2: Pair
+        else
+          block: Pair
+            tuple: Pair
+              i32 0: i32
+              tuple.get 1: i32
+                local %2: Pair
+    tail
+      local %3: Pair
+  global g0 kept: Pair
+    call @1: Pair
+      tuple: Pair
+        i32 3: i32
+        i32 9: i32
+      bool false: bool
+  global g1 zeroed: Pair
+    call @1: Pair
+      tuple: Pair
+        i32 3: i32
+        i32 9: i32
+      bool true: bool
+  add.wrap: i32
+    add.wrap: i32
+      add.wrap: i32
+        mul.wrap: i32
+          tuple.get 0: i32
+            global g0: Pair
+          i32 1000: i32
+        mul.wrap: i32
+          tuple.get 1: i32
+            global g0: Pair
+          i32 100: i32
+      mul.wrap: i32
+        tuple.get 0: i32
+          global g1: Pair
+        i32 10: i32
+    tuple.get 1: i32
+      global g1: Pair

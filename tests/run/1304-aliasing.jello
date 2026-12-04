@@ -1,0 +1,16 @@
+let add = fn(items: Array<I32>): I32 { items.push(2) };
+let total = fn(): I32 {
+  let xs = [1];
+  let ys = xs;
+  add(ys);
+  let grow = fn(): I32 { xs.push(3) };
+  grow();
+  let swapped = [0];
+  let replace = fn(): I32 {
+    swapped = [7, 8];
+    swapped.len()
+  };
+  replace();
+  xs.len() * 1000 + ys[2] * 100 + swapped[1] * 10 + xs[1]
+};
+total()

@@ -1,0 +1,12 @@
+let count = fn(n: I32): Void {
+  let i = 0;
+
+  while (true) {
+    if (i == n) { return; }
+    i++;
+  }
+};
+
+let stop = fn(): Void { return; };
+count(3);
+stop();

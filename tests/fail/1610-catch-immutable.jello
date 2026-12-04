@@ -1,0 +1,2 @@
+// error: 2:30: cannot assign to immutable local: e [E0303]
+try { throw 1; } catch (e) { e = 4; }

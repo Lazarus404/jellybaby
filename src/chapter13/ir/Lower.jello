@@ -1,0 +1,552 @@
+package ir;
+
+/** @file Lowers the typed tree to registers and basic blocks. */
+
+import type { HirExpr, HirFunction, HirProgram, HirStmt } from frontend.hir.Hir;
+import { atOf, isTrue, typeOf } from frontend.hir.Hir;
+import type { Type } from frontend.semantics.Types;
+import { sameType } from frontend.semantics.Types;
+import type { End, Function, Insn, IrOp, Program } from ir.Model;
+import { errorAt } from frontend.syntax.Source;
+
+let _function: Function = {
+  name: "", nparams: 0, captures: 0, regs: [], blocks: [], order: [], result: Type.Null,
+};
+let _open = 0;
+let _reachable = false;
+let _jumped: Array<Bool> = [];
+let _globals: Array<Type> = [];
+let _localRegs: Array<I32> = [];
+// By local id, the register holding a captured local or a cell boxed as a capture, or -1.
+let _localBoxes: Array<I32> = [];
+// By local id, whether the local lives in a cell: a one-element array that closures share.
+let _cells: Array<Bool> = [];
+let _headers: Array<I32> = [];
+let _exits: Array<I32> = [];
+
+// Stops at a construct not built yet; the I32 result lets it stand where a register is expected.
+let _unsupported = fn(at: I32, construct: Bytes): I32 {
+  throw errorAt(at, "", "not supported yet: " + construct);
+  0
+};
+
+// Adds a register of type `ty` for the node at `at`; code that never runs needs none.
+let _reg = fn(at: I32, ty: Type): I32 {
+  if (!_reachable) { return 0; }
+  if (_function.regs.len() == 256) { return _unsupported(at, "large expression"); }
+  _function.regs.push(ty);
+  _function.regs.len() - 1
+};
+
+let _block = fn(): I32 {
+  _function.blocks.push({ insns: [], end: null });
+  _jumped.push(false);
+  _function.blocks.len() - 1
+};
+
+// Names `block` as the target of a jump, which counts only if it can run.
+let _target = fn(block: I32): I32 {
+  if (_reachable) { _jumped[block] = true; }
+  block
+};
+
+/* Opens `block` for filling. It is placed after the blocks placed so far if it is the entry block
+ * or something jumps to it; otherwise nothing reaches it, and its code is dropped. */
+let _start = fn(block: I32): Void {
+  _open = block;
+  _reachable = (_function.order.len() == 0) || _jumped[block];
+  if (_reachable) { _function.order.push(block); }
+};
+
+// Closes the open block with `end`. Nothing reaches the code after it until a block is opened.
+let _end = fn(end: End): Void {
+  if (_reachable) { _function.blocks[_open].end = end; }
+  _reachable = false;
+};
+
+let _jump = fn(at: I32, block: I32): Void { _end(End.Jump(at, _target(block))); };
+
+let _insn = fn(insn: Insn): Void {
+  if (_reachable) { _function.blocks[_open].insns.push(insn); }
+};
+
+/* Branches on `condition` past a new block when `condition` is `skipWhen`, and opens that block.
+ * Returns the block after it, which `_rejoin` opens. */
+let _skip = fn(at: I32, condition: I32, skipWhen: Bool): I32 {
+  let next = _block();
+  let after = _block();
+  _end(skipWhen ? End.Branch(at, condition, _target(after), _target(next))
+    : End.Branch(at, condition, _target(next), _target(after)));
+  _start(next);
+  after
+};
+
+// Jumps from the open block to `block`, and opens it.
+let _rejoin = fn(at: I32, block: I32): Void {
+  _jump(at, block);
+  _start(block);
+};
+
+// Ends a then branch, which jumps to a new merge block, and opens `otherwise`; returns the merge.
+let _else = fn(at: I32, otherwise: I32): I32 {
+  let merge = _block();
+  _jump(at, merge);
+  _start(otherwise);
+  merge
+};
+
+let _copy = fn(at: I32, source: I32, ty: Type): I32 {
+  let out = _reg(at, ty);
+  _insn(Insn.Move(at, out, source));
+  out
+};
+
+let _constant = fn(at: I32, ty: Type, value: I32): I32 {
+  let out = _reg(at, ty);
+  _insn(Insn.Const(at, out, ty, value));
+  out
+};
+
+let _bytes = fn(at: I32, text: Bytes): I32 {
+  let out = _reg(at, Type.Bytes);
+  _insn(Insn.ConstBytes(at, out, text));
+  out
+};
+
+let _statements = fn(statements: Array<HirStmt>): Void {
+  let i = 0;
+
+  while (i < statements.len()) {
+    _stmt(statements[i]);
+    i++;
+  }
+};
+
+// Sets `items[id]` to `value`, growing `items` first if needed.
+let _put = fn(items: Array<I32>, id: I32, value: I32): Void {
+  while (items.len() <= id) { items.push(-1); }
+  items[id] = value;
+};
+
+// Copies `values` into fresh consecutive registers, the window a call reads, and returns the first.
+let _window = fn(at: I32, values: Array<I32>, types: Array<Type>): I32 {
+  let first = _function.regs.len();
+  let i = 0;
+
+  while (i < values.len()) {
+    _copy(at, values[i], types[i]);
+    i++;
+  }
+  first
+};
+
+// Evaluates `args` left to right, then copies them into a window.
+let _arguments = fn(at: I32, args: Array<HirExpr>): I32 {
+  let values: Array<I32> = [];
+  let types: Array<Type> = [];
+  let i = 0;
+
+  while (i < args.len()) {
+    values.push(_expr(args[i]));
+    types.push(typeOf(args[i]));
+    i++;
+  }
+  _window(at, values, types)
+};
+
+let _isCell = fn(id: I32): Bool { (id < _cells.len()) && _cells[id] };
+let _zero = fn(at: I32): I32 { _constant(at, Type.I32, 0) };
+
+let _readLocal = fn(at: I32, id: I32, ty: Type): I32 {
+  if (!_isCell(id)) { return _copy(at, _localRegs[id], ty); }
+  let out = _reg(at, ty);
+  _insn(Insn.ArrayGet(at, out, _localRegs[id], _zero(at)));
+  out
+};
+
+// Stores `value` in local `id`, or in its cell; the result is the value's own register.
+let _store = fn(at: I32, id: I32, value: HirExpr): I32 {
+  let source = _expr(value);
+  let reg = _localRegs[id];
+  _insn(_isCell(id) ? Insn.ArraySet(at, reg, _zero(at), source) : Insn.Move(at, reg, source));
+  source
+};
+
+// Returns a register holding `capture` boxed. A cell, and a capture passed on, are boxed already.
+let _boxed = fn(at: I32, capture: HirExpr): I32 {
+  let id = match (capture) { Local(_, id, _) => id, _ => -1 };
+  if ((id >= 0) && (id < _localBoxes.len()) && (_localBoxes[id] >= 0)) { return _localBoxes[id]; }
+  let value = _expr(capture);
+  let box = _reg(at, Type.Dynamic);
+  _insn(Insn.Box(at, box, value));
+  box
+};
+
+let _choice = fn(at: I32, condition: HirExpr, then: HirExpr, otherwise: HirExpr, ty: Type): I32 {
+  let conditionReg = _expr(condition);
+  let out = _reg(at, ty);
+  let no = _skip(at, conditionReg, false);
+  _insn(Insn.Move(at, out, _expr(then)));
+  let merge = _else(at, no);
+  _insn(Insn.Move(at, out, _expr(otherwise)));
+  _rejoin(at, merge);
+  out
+};
+
+// `a && b` is `a`, unless `a` is true, when it is `b`; `a || b` is the mirror image.
+let _shortCircuit = fn(at: I32, and: Bool, left: HirExpr, right: HirExpr): I32 {
+  let out = _reg(at, Type.Bool);
+  let first = _expr(left);
+  _insn(Insn.Move(at, out, first));
+  let after = _skip(at, first, !and);
+  _insn(Insn.Move(at, out, _expr(right)));
+  _rejoin(at, after);
+  out
+};
+
+// The VM has no Bool equality: `a == b` is `b` when `a` is true, and `!b` when it is false.
+let _boolEq = fn(at: I32, left: HirExpr, right: HirExpr): I32 {
+  let a = _expr(left);
+  let b = _expr(right);
+  let out = _reg(at, Type.Bool);
+  _insn(Insn.Move(at, out, b));
+  let after = _skip(at, a, true);
+  _insn(Insn.Unary(at, IrOp.Not, out, b));
+  _rejoin(at, after);
+  out
+};
+
+/* The VM traps on the least I32 divided by -1, where Jello wraps, so a divisor that may be -1 is
+ * tested first: by -1, `a / b` is `-a` and `a % b` is 0. */
+let _division = fn(at: I32, rem: Bool, left: HirExpr, right: HirExpr): I32 {
+  let a = _expr(left);
+  let literal = match (right) { Int(_, _) => true, _ => false };
+  let minusOne = match (right) { Int(_, value) => value == -1, _ => false };
+  let b = minusOne ? 0 : _expr(right);
+  let out = _reg(at, Type.I32);
+  let divide = Insn.Binary(at, rem ? IrOp.Rem : IrOp.Div, out, a, b);
+  let byMinusOne = rem ? Insn.Const(at, out, Type.I32, 0) : Insn.Unary(at, IrOp.Neg, out, a);
+
+  if (literal) {
+    _insn(minusOne ? byMinusOne : divide);
+    return out;
+  }
+  let negativeOne = _constant(at, Type.I32, -1);
+  let isMinusOne = _reg(at, Type.Bool);
+  _insn(Insn.Binary(at, IrOp.Eq, isMinusOne, b, negativeOne));
+  _insn(byMinusOne);
+  let after = _skip(at, isMinusOne, true);
+  _insn(divide);
+  _rejoin(at, after);
+  out
+};
+
+// `a > b` is `b < a`, so `swapped` exchanges the operands.
+let _binary = fn(at: I32, op: IrOp, ty: Type, left: HirExpr, right: HirExpr, swapped: Bool): I32 {
+  let a = _expr(left);
+  let b = _expr(right);
+  let out = _reg(at, ty);
+  _insn(Insn.Binary(at, op, out, swapped ? b : a, swapped ? a : b));
+  out
+};
+
+let _expr = fn(expr: HirExpr): I32 { match (expr) {
+  Int(at, value) => _constant(at, Type.I32, value),
+  Bool(at, value) => _constant(at, Type.Bool, value ? 1 : 0),
+  Null(at) => _constant(at, Type.Null, 0),
+  Bytes(at, text) => _bytes(at, text),
+  Local(at, id, ty) => _readLocal(at, id, ty),
+  Global(at, id, ty) => {
+    let out = _reg(at, ty);
+    _insn(Insn.GlobalGet(at, out, id));
+    out
+  },
+  Assign(at, id, value) => _store(at, id, value),
+  SetGlobal(at, id, value) => {
+    let source = _expr(value);
+    _insn(Insn.GlobalSet(at, id, source));
+    source
+  },
+  Unary(at, op, operand) => {
+    let source = _expr(operand);
+    let out = _reg(at, typeOf(expr));
+    _insn(Insn.Unary(at, match (op) { Neg => IrOp.Neg, _ => IrOp.Not }, out, source));
+    out
+  },
+  Binary(at, op, left, right) => match (op) {
+    Add => _binary(at, IrOp.Add, Type.I32, left, right, false),
+    Sub => _binary(at, IrOp.Sub, Type.I32, left, right, false),
+    Mul => _binary(at, IrOp.Mul, Type.I32, left, right, false),
+    Div => _division(at, false, left, right),
+    Rem => _division(at, true, left, right),
+    Lt => _binary(at, IrOp.Lt, Type.Bool, left, right, false),
+    Gt => _binary(at, IrOp.Lt, Type.Bool, left, right, true),
+    Eq => sameType(typeOf(left), Type.Bool) ? _boolEq(at, left, right)
+      : _binary(at, IrOp.Eq, Type.Bool, left, right, false),
+    And => _shortCircuit(at, true, left, right),
+    Or => _shortCircuit(at, false, left, right),
+    BytesConcat => _binary(at, IrOp.Concat, Type.Bytes, left, right, false),
+    BytesEq => _binary(at, IrOp.BytesEq, Type.Bool, left, right, false),
+    _ => _unsupported(at, "operation"),
+  },
+  // A block with no tail ends every path, so nothing reads its result.
+  Block(_, statements, tail, _) => {
+    _statements(statements);
+    tail == null ? 0 : _expr(tail)
+  },
+  If(at, condition, then, otherwise, ty) => _choice(at, condition, then, otherwise, ty),
+  Call(at, function, args, ty) => {
+    let first = _arguments(at, args);
+    let out = _reg(at, ty);
+    _insn(Insn.Call(at, out, function, first, args.len()));
+    out
+  },
+  // The captured values are boxed, then copied into the window that the closure reads.
+  FunctionValue(at, function, captures, ty) => {
+    let boxes: Array<I32> = [];
+    let types: Array<Type> = [];
+    let i = 0;
+
+    while (i < captures.len()) {
+      boxes.push(_boxed(at, captures[i]));
+      types.push(Type.Dynamic);
+      i++;
+    }
+    let first = _window(at, boxes, types);
+    let out = _reg(at, ty);
+    _insn(Insn.FunctionConst(at, out, function, first, boxes.len()));
+    out
+  },
+  CallIndirect(at, callee, args, ty) => {
+    let function = _expr(callee);
+    let first = _arguments(at, args);
+    let out = _reg(at, ty);
+    _insn(Insn.CallIndirect(at, out, function, first, args.len()));
+    out
+  },
+  Builtin(at, op, _, args, ty) => match (op) {
+    BytesLen => {
+      let out = _reg(at, ty);
+      _insn(Insn.Unary(at, IrOp.BytesLen, out, _expr(args[0])));
+      out
+    },
+    BytesGet => _binary(at, IrOp.BytesGet, ty, args[0], args[1], false),
+    BytesSlice => {
+      let source = _expr(args[0]);
+      let start = _expr(args[1]);
+      let length = _expr(args[2]);
+      let first = _window(at, [start, length], [Type.I32, Type.I32]);
+      let out = _reg(at, ty);
+      _insn(Insn.Slice(at, out, source, first));
+      out
+    },
+    ArrayLiteral => {
+      let values: Array<I32> = [];
+      let i = 0;
+
+      while (i < args.len()) {
+        values.push(_expr(args[i]));
+        i++;
+      }
+      let out = _reg(at, ty);
+      _insn(Insn.ArrayNew(at, out, _constant(at, Type.I32, args.len())));
+      i = 0;
+
+      while (i < values.len()) {
+        _insn(Insn.ArraySet(at, out, _constant(at, Type.I32, i), values[i]));
+        i++;
+      }
+      out
+    },
+    ArrayGet => {
+      let array = _expr(args[0]);
+      let index = _expr(args[1]);
+      let out = _reg(at, ty);
+      _insn(Insn.ArrayGet(at, out, array, index));
+      out
+    },
+    ArraySet => {
+      let array = _expr(args[0]);
+      let index = _expr(args[1]);
+      let value = _expr(args[2]);
+      _insn(Insn.ArraySet(at, array, index, value));
+      value
+    },
+    ArrayLen => {
+      let array = _expr(args[0]);
+      let out = _reg(at, ty);
+      _insn(Insn.Unary(at, IrOp.ArrayLen, out, array));
+      out
+    },
+    ArrayPush => {
+      let array = _expr(args[0]);
+      let value = _expr(args[1]);
+      let length = _reg(at, Type.I32);
+      _insn(Insn.Unary(at, IrOp.ArrayLen, length, array));
+      let one = _constant(at, Type.I32, 1);
+      let next = _reg(at, Type.I32);
+      _insn(Insn.Binary(at, IrOp.Add, next, length, one));
+      _insn(Insn.ArrayResize(at, array, next));
+      _insn(Insn.ArraySet(at, array, length, value));
+      next
+    },
+    ArrayPop => {
+      let array = _expr(args[0]);
+      let length = _reg(at, Type.I32);
+      _insn(Insn.Unary(at, IrOp.ArrayLen, length, array));
+      let one = _constant(at, Type.I32, 1);
+      let last = _reg(at, Type.I32);
+      _insn(Insn.Binary(at, IrOp.Sub, last, length, one));
+      let out = _reg(at, ty);
+      _insn(Insn.ArrayGet(at, out, array, last));
+      _insn(Insn.ArrayResize(at, array, last));
+      out
+    },
+    _ => _unsupported(at, "builtin"),
+  },
+} };
+
+/* Gives local `id` its own register. Ids skip locals in code that is never lowered. A cell is
+ * made here, and boxed once for every closure that captures it. */
+let _bind = fn(at: I32, id: I32, value: HirExpr): Void {
+  let source = _expr(value);
+
+  if (!_isCell(id)) {
+    _put(_localRegs, id, _copy(at, source, typeOf(value)));
+    return;
+  }
+  let cell = _reg(at, Type.Array(typeOf(value)));
+  _insn(Insn.ArrayNew(at, cell, _constant(at, Type.I32, 1)));
+  _insn(Insn.ArraySet(at, cell, _zero(at), source));
+  let box = _reg(at, Type.Dynamic);
+  _insn(Insn.Box(at, box, cell));
+  _put(_localRegs, id, cell);
+  _put(_localBoxes, id, box);
+};
+
+let _ifStatement = fn(
+  at: I32,
+  condition: HirExpr,
+  then: Array<HirStmt>,
+  otherwise: ?Array<HirStmt>
+): Void {
+  let merge = _skip(at, _expr(condition), false);
+  _statements(then);
+
+  if (otherwise != null) {
+    merge = _else(at, merge);
+    _statements(otherwise);
+  }
+  _rejoin(at, merge);
+};
+
+// A loop whose condition is `true` has no test: it jumps straight back into its body.
+let _while = fn(at: I32, condition: HirExpr, body: Array<HirStmt>): Void {
+  let forever = isTrue(condition);
+  let header = _block();
+  let loop = forever ? header : _block();
+  let exit = _block();
+  _rejoin(at, header);
+
+  if (!forever) {
+    _end(End.Branch(at, _expr(condition), _target(loop), _target(exit)));
+    _start(loop);
+  }
+  _headers.push(header);
+  _exits.push(exit);
+  _statements(body);
+  _jump(at, header);
+  _headers.pop();
+  _exits.pop();
+  _start(exit);
+};
+
+let _stmt = fn(stmt: HirStmt): Void { match (stmt) {
+  Global(at, id, _, value) => {
+    while (_globals.len() <= id) { _globals.push(typeOf(value)); }
+    let source = _expr(value);
+    _insn(Insn.GlobalSet(at, id, source));
+    return;
+  },
+  Let(at, id, _, _, value) => _bind(at, id, value),
+  Expression(value) => {
+    _expr(value);
+    return;
+  },
+  Block(statements) => _statements(statements),
+  If(at, condition, then, otherwise) => _ifStatement(at, condition, then, otherwise),
+  While(at, condition, body, _) => _while(at, condition, body),
+  Break(at) => _jump(at, _exits[_exits.len() - 1]),
+  Continue(at) => _jump(at, _headers[_headers.len() - 1]),
+  Return(at, value) => {
+    let result = value == null ? _constant(at, Type.Null, 0) : _expr(value);
+    _end(End.Return(at, result));
+    return;
+  },
+} };
+
+let _begin = fn(name: Bytes, nparams: I32, result: Type): Void {
+  _function = {
+    name: name, nparams: nparams, captures: 0, regs: [], blocks: [], order: [], result: result,
+  };
+  _localRegs = [];
+  _localBoxes = [];
+  _headers = [];
+  _exits = [];
+  _jumped = [];
+  _start(_block());
+};
+
+let _lowerFunction = fn(hir: HirFunction): Function {
+  _begin(hir.name, hir.params.len(), hir.result);
+  let i = 0;
+
+  while (i < hir.params.len()) {
+    _function.regs.push(hir.params[i].ty);
+    _put(_localRegs, hir.params[i].id, i);
+    i++;
+  }
+  // Captures arrive boxed after the parameters, and are unboxed into typed registers at entry.
+  _function.captures = hir.captures.len();
+  i = 0;
+
+  while (i < hir.captures.len()) {
+    _put(_localBoxes, hir.captures[i].id, _function.regs.len());
+    _function.regs.push(Type.Dynamic);
+    i++;
+  }
+  i = 0;
+
+  while (i < hir.captures.len()) {
+    let capture = hir.captures[i];
+    let ty = _isCell(capture.id) ? Type.Array(capture.ty) : capture.ty;
+    let bound = _reg(0, ty);
+    _insn(Insn.Unbox(0, bound, _localBoxes[capture.id]));
+    _put(_localRegs, capture.id, bound);
+    i++;
+  }
+  _statements(hir.statements);
+
+  if (_reachable) {
+    let value = hir.tail == null ? _constant(0, Type.Null, 0) : _expr(hir.tail);
+    _end(End.Return(hir.tail == null ? 0 : atOf(hir.tail), value));
+  }
+  _function
+};
+
+// Lowers a whole program into an entry function followed by its declared functions.
+export let lower = fn(program: HirProgram): Program {
+  _globals = [];
+  _cells = program.cells;
+  _begin("<entry>", 0, typeOf(program.tail));
+  _statements(program.statements);
+  _end(End.Return(atOf(program.tail), _expr(program.tail)));
+  let functions = [_function];
+  let i = 0;
+
+  while (i < program.functions.len()) {
+    functions.push(_lowerFunction(program.functions[i]));
+    i++;
+  }
+  { globals: _globals, functions: functions }
+};

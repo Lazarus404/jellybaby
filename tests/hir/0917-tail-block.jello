@@ -1,0 +1,5 @@
+let quiet = fn(): Void { };
+let g = fn(): Void { { quiet(); } };
+let h = fn(): I32 { { return 1; } };
+g();
+h()

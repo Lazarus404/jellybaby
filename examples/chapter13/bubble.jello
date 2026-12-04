@@ -1,0 +1,24 @@
+let sort = fn(xs: Array<I32>, less: (I32, I32) -> Bool): I32 {
+  let outer = 0;
+
+  while (outer < xs.len()) {
+    let i = 0;
+
+    while (i + 1 < xs.len()) {
+      if (less(xs[i + 1], xs[i])) {
+        let value = xs[i];
+        xs[i] = xs[i + 1];
+        xs[i + 1] = value;
+      }
+      i++;
+    }
+    outer++;
+  }
+  xs[0] * 10000 + xs[1] * 1000 + xs[2] * 100 + xs[3] * 10 + xs[4]
+};
+let ascending = fn(a: I32, b: I32): Bool { a < b };
+let descending = fn(a: I32, b: I32): Bool { a > b };
+let xs = [5, 3, 9, 1, 7];
+let up = sort(xs, ascending);
+let down = sort(xs, descending);
+up * 100000 + down

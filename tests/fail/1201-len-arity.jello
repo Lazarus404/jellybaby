@@ -1,0 +1,2 @@
+// error: 2:1: Bytes.len takes 0 arguments [E0600]
+"x".len(1)

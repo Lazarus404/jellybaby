@@ -1,0 +1,7 @@
+let s = "a" + "b";
+let f = fn(): Bytes {
+  let t = s.slice(0, s.len());
+  let g = fn(): I32 { t.get(0) };
+  (t != "x") && (g() == 97) ? t : ""
+};
+s == "ab" ? f() : ""

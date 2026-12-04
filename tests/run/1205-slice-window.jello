@@ -1,0 +1,2 @@
+let cut = fn(s: Bytes, a: I32, b: I32): Bytes { s.slice(a + 1, b + 1) };
+cut("abcdef", 1, 2)

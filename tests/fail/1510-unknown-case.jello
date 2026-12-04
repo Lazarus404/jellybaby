@@ -1,0 +1,3 @@
+// error: 3:15: unknown variant Z of E [E0802]
+enum E { A; }
+match (E.A) { Z => 0, }

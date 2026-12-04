@@ -1,0 +1,56 @@
+let text = fn(n: I32): Bytes {
+  if (n < 0) { return "-" + text(-n); }
+  let digits = "0123456789";
+  if (n < 10) { return digits.slice(n, 1); }
+  text(n / 10) + digits.slice(n % 10, 1)
+};
+let fail = fn(n: I32): I32 {
+  if (n > 2) { throw "big"; }
+  n
+};
+let early = fn(n: I32): I32 {
+  try {
+    if (n == 0) { return 10; }
+    fail(n);
+  } catch (e) {
+    return 20;
+  }
+  30
+};
+let repeated = fn(): I32 {
+  let total = 0;
+  let i = 0;
+
+  while (i < 6) {
+    i++;
+
+    try {
+      if (i == 2) { continue; }
+      if (i == 5) { break; }
+      total += fail(i);
+    } catch (e) {
+      total += 100;
+      continue;
+    }
+    total += 1000;
+  }
+  total
+};
+let nested = fn(n: I32): I32 {
+  let total = 0;
+
+  try {
+    try {
+      total += fail(n);
+    } catch (e) {
+      total += 10;
+      if (n > 4) { throw "again"; }
+    }
+    total += 100;
+  } catch (e) {
+    total += 1000;
+  }
+  total
+};
+text(early(0)) + " " + text(early(1)) + " " + text(early(5)) + " " + text(repeated()) + " "
+  + text(nested(1)) + " " + text(nested(3)) + " " + text(nested(5))

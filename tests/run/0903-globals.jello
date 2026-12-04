@@ -1,0 +1,5 @@
+let n = 1;
+let bump = fn(): I32 { n += later };
+let later: I32 = 2;
+bump();
+n

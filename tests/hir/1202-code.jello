@@ -1,0 +1,7 @@
+const c = "a".code;
+let local = "b".code;
+let f = fn(): I32 {
+  const lc = "c";
+  lc.len() + "d".code
+};
+c + local + f()

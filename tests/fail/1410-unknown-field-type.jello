@@ -1,0 +1,2 @@
+// error: 2:1: unknown type: Foo [E0401]
+typedef D = { let x: Foo; };

@@ -1,0 +1,17 @@
+program
+  fn @1 quiet() -> null
+    tail
+      null: null
+  fn @2 g() -> null
+    block
+      expression
+        call @1: null
+    tail
+      null: null
+  fn @3 h() -> i32
+    block
+      return
+        i32 1: i32
+  expression
+    call @2: null
+  call @3: i32

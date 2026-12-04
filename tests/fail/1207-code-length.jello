@@ -1,0 +1,2 @@
+// error: 2:1: '.code' requires one Unicode character [E0008]
+"ab".code

@@ -1,0 +1,4 @@
+// error: 4:19: x has a different type in each alternative: I32 and Bool [E0704]
+enum E { A(x: I32); B(x: Bool); }
+let e: E = E.A(1);
+match (e) { A(x), B(x) => 1, }

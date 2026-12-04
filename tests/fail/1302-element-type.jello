@@ -1,0 +1,2 @@
+// error: 2:14: array element must be I32 [E0400]
+let xs = [1, true];

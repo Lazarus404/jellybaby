@@ -1,0 +1,6 @@
+enum E { One(value: R); Empty; }
+typedef R = { let e: E; };
+let identity = fn(value: R): R { value };
+let r: R = { e: E.Empty };
+let result = match (identity(r).e) { One(_) => 0, Empty => 9, };
+result

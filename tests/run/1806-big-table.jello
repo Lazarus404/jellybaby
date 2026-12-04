@@ -1,0 +1,61 @@
+// A table of four hundred Bytes, written as one literal, as a keyword table is.
+let table = [
+  "alpha0", "beta1", "gamma2", "delta3", "epsilon4", "zeta5", "eta6", "theta7", "iota8",
+  "kappa9", "alpha10", "beta11", "gamma12", "delta13", "epsilon14", "zeta15", "eta16", "theta17",
+  "iota18", "kappa19", "alpha20", "beta21", "gamma22", "delta23", "epsilon24", "zeta25", "eta26",
+  "theta27", "iota28", "kappa29", "alpha30", "beta31", "gamma32", "delta33", "epsilon34",
+  "zeta35", "eta36", "theta37", "iota38", "kappa39", "alpha40", "beta41", "gamma42", "delta43",
+  "epsilon44", "zeta45", "eta46", "theta47", "iota48", "kappa49", "alpha50", "beta51", "gamma52",
+  "delta53", "epsilon54", "zeta55", "eta56", "theta57", "iota58", "kappa59", "alpha60", "beta61",
+  "gamma62", "delta63", "epsilon64", "zeta65", "eta66", "theta67", "iota68", "kappa69",
+  "alpha70", "beta71", "gamma72", "delta73", "epsilon74", "zeta75", "eta76", "theta77", "iota78",
+  "kappa79", "alpha80", "beta81", "gamma82", "delta83", "epsilon84", "zeta85", "eta86",
+  "theta87", "iota88", "kappa89", "alpha90", "beta91", "gamma92", "delta93", "epsilon94",
+  "zeta95", "eta96", "theta97", "iota98", "kappa99", "alpha100", "beta101", "gamma102",
+  "delta103", "epsilon104", "zeta105", "eta106", "theta107", "iota108", "kappa109", "alpha110",
+  "beta111", "gamma112", "delta113", "epsilon114", "zeta115", "eta116", "theta117", "iota118",
+  "kappa119", "alpha120", "beta121", "gamma122", "delta123", "epsilon124", "zeta125", "eta126",
+  "theta127", "iota128", "kappa129", "alpha130", "beta131", "gamma132", "delta133", "epsilon134",
+  "zeta135", "eta136", "theta137", "iota138", "kappa139", "alpha140", "beta141", "gamma142",
+  "delta143", "epsilon144", "zeta145", "eta146", "theta147", "iota148", "kappa149", "alpha150",
+  "beta151", "gamma152", "delta153", "epsilon154", "zeta155", "eta156", "theta157", "iota158",
+  "kappa159", "alpha160", "beta161", "gamma162", "delta163", "epsilon164", "zeta165", "eta166",
+  "theta167", "iota168", "kappa169", "alpha170", "beta171", "gamma172", "delta173", "epsilon174",
+  "zeta175", "eta176", "theta177", "iota178", "kappa179", "alpha180", "beta181", "gamma182",
+  "delta183", "epsilon184", "zeta185", "eta186", "theta187", "iota188", "kappa189", "alpha190",
+  "beta191", "gamma192", "delta193", "epsilon194", "zeta195", "eta196", "theta197", "iota198",
+  "kappa199", "alpha200", "beta201", "gamma202", "delta203", "epsilon204", "zeta205", "eta206",
+  "theta207", "iota208", "kappa209", "alpha210", "beta211", "gamma212", "delta213", "epsilon214",
+  "zeta215", "eta216", "theta217", "iota218", "kappa219", "alpha220", "beta221", "gamma222",
+  "delta223", "epsilon224", "zeta225", "eta226", "theta227", "iota228", "kappa229", "alpha230",
+  "beta231", "gamma232", "delta233", "epsilon234", "zeta235", "eta236", "theta237", "iota238",
+  "kappa239", "alpha240", "beta241", "gamma242", "delta243", "epsilon244", "zeta245", "eta246",
+  "theta247", "iota248", "kappa249", "alpha250", "beta251", "gamma252", "delta253", "epsilon254",
+  "zeta255", "eta256", "theta257", "iota258", "kappa259", "alpha260", "beta261", "gamma262",
+  "delta263", "epsilon264", "zeta265", "eta266", "theta267", "iota268", "kappa269", "alpha270",
+  "beta271", "gamma272", "delta273", "epsilon274", "zeta275", "eta276", "theta277", "iota278",
+  "kappa279", "alpha280", "beta281", "gamma282", "delta283", "epsilon284", "zeta285", "eta286",
+  "theta287", "iota288", "kappa289", "alpha290", "beta291", "gamma292", "delta293", "epsilon294",
+  "zeta295", "eta296", "theta297", "iota298", "kappa299", "alpha300", "beta301", "gamma302",
+  "delta303", "epsilon304", "zeta305", "eta306", "theta307", "iota308", "kappa309", "alpha310",
+  "beta311", "gamma312", "delta313", "epsilon314", "zeta315", "eta316", "theta317", "iota318",
+  "kappa319", "alpha320", "beta321", "gamma322", "delta323", "epsilon324", "zeta325", "eta326",
+  "theta327", "iota328", "kappa329", "alpha330", "beta331", "gamma332", "delta333", "epsilon334",
+  "zeta335", "eta336", "theta337", "iota338", "kappa339", "alpha340", "beta341", "gamma342",
+  "delta343", "epsilon344", "zeta345", "eta346", "theta347", "iota348", "kappa349", "alpha350",
+  "beta351", "gamma352", "delta353", "epsilon354", "zeta355", "eta356", "theta357", "iota358",
+  "kappa359", "alpha360", "beta361", "gamma362", "delta363", "epsilon364", "zeta365", "eta366",
+  "theta367", "iota368", "kappa369", "alpha370", "beta371", "gamma372", "delta373", "epsilon374",
+  "zeta375", "eta376", "theta377", "iota378", "kappa379", "alpha380", "beta381", "gamma382",
+  "delta383", "epsilon384", "zeta385", "eta386", "theta387", "iota388", "kappa389", "alpha390",
+  "beta391", "gamma392", "delta393", "epsilon394", "zeta395", "eta396", "theta397", "iota398",
+  "kappa399",
+];
+let i = 0;
+let total = 0;
+
+while (i < table.len()) {
+  total += table[i].len() * (i % 3);
+  i++;
+}
+total

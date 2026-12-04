@@ -1,0 +1,3 @@
+// error: 2:1: unknown type export mk in tests/fail/1703-type-export/b/T.jello [E0208]
+import type { mk } from b.T;
+1

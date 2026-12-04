@@ -1,0 +1,15 @@
+// error: 3:38: unknown name: nope [E0300]
+let a = fn(c: Bool): I32 {
+  if (c) { return 1; } else { return nope; }
+};
+let b = fn(): I32 {
+  { return nope; }
+};
+let d = fn(): I32 {
+  return nope;
+  let x = 1;
+  x
+};
+return zip;
+let y = 2;
+a(true)

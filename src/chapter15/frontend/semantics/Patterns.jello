@@ -1,0 +1,191 @@
+package frontend.semantics;
+
+/** @file Checks the patterns of a match: what each arm covers and binds, and what no arm covers. */
+
+import type { Arm, Pattern } from frontend.syntax.Ast;
+import { errorAt } from frontend.syntax.Source;
+import type { Member, Type } from frontend.semantics.Types;
+import { caseTag, nominal, typeName } from frontend.semantics.Types;
+import { intText } from support.Text;
+
+// A name an arm binds, to field `field` of the case it matches.
+export typedef Bound = {
+  let at: I32;
+  let name: Bytes;
+  let field: I32;
+  let ty: Type;
+};
+
+/* What an arm matches: case tags, or I32 constants, as keys, or anything if it has a `_`; and the
+ * names it binds. */
+export typedef Covers = {
+  let keys: Array<I32>;
+  let wildcard: Bool;
+  let bindings: Array<Bound>;
+};
+
+let _contains = fn(items: Array<I32>, item: I32): Bool {
+  let i = 0;
+  while ((i < items.len()) && (items[i] != item)) { i++; }
+  i < items.len()
+};
+
+// Returns the value of an I32 pattern, which jelloc reads as unsigned.
+let _constant = fn(at: I32, digits: Bytes): I32 {
+  if (digits.get(0) == "-".code) {
+    let range = " is out of range for U64 (0 to 18446744073709551615)";
+    throw errorAt(at, "E0007", "integer literal " + digits + range);
+  }
+  let value = 0;
+  let i = 0;
+
+  while (i < digits.len()) {
+    let digit = digits.get(i) - "0".code;
+
+    if (value > (2147483647 - digit) / 10) {
+      let range = " is out of range for I32 (-2147483648 to 2147483647)";
+      throw errorAt(at, "E0007", "integer literal " + digits + range);
+    }
+    value = value * 10 + digit;
+    i++;
+  }
+  value
+};
+
+/* Returns the error for case `name`, which has `declared` fields, written with `given` in
+ * parentheses, or without them unless `parenthesised`; or an empty Bytes when they agree. */
+export let arity = fn(name: Bytes, declared: I32, given: I32, parenthesised: Bool): Bytes {
+  let count = intText(declared) + " field" + (declared == 1 ? "" : "s");
+
+  if (parenthesised && (declared == 0)) {
+    return name + " has no fields, so it is written without parentheses";
+  }
+
+  if (!parenthesised && (declared > 0)) {
+    return name + " has " + count + ", so it needs parentheses: " + name + "(...)";
+  }
+  (given == declared) ? "" : name + " has " + count + ", not " + intText(given)
+};
+
+// Returns the tag of case `name` of enum `id`, whose fields `fields` binds into `bindings`.
+let _case = fn(at: I32, id: I32, name: Bytes, fields: Array<Pattern>, bindings: Array<Bound>): I32 {
+  let tag = caseTag(at, id, name);
+  let declared: Array<Member> = nominal(id).cases[tag].fields;
+  let wrong = arity(name, declared.len(), fields.len(), fields.len() > 0);
+  if (wrong != "") { throw errorAt(at, "E0803", wrong); }
+  let i = 0;
+
+  while (i < fields.len()) {
+    match (fields[i]) {
+      Wildcard(_) => null,
+      Bind(bindAt, bound) => {
+        let prior = 0;
+        while ((prior < bindings.len()) && (bindings[prior].name != bound)) { prior++; }
+
+        if (prior < bindings.len()) {
+          throw errorAt(bindAt, "E0704", bound + " is bound more than once in this pattern");
+        }
+        bindings.push({ at: bindAt, name: bound, field: i, ty: declared[i].ty });
+      },
+      Variant(innerAt, _, _), Int(innerAt, _) => {
+        throw errorAt(innerAt, "", "not in JellyBaby: a nested pattern");
+      },
+    };
+    i++;
+  }
+  tag
+};
+
+// How a message names the alternative `pattern`.
+let _shown = fn(pattern: Pattern, id: I32, key: I32): Bytes { match (pattern) {
+  Variant(_, name, _) => name + (nominal(id).cases[key].fields.len() == 0 ? "" : "(\xe2\x80\xa6)"),
+  Int(_, _) => intText(key),
+  _ => "_",
+} };
+
+/* Checks the patterns of every arm against a subject of type `subject`, in source order, and
+ * returns what each arm covers. An alternative that earlier ones already cover cannot match. */
+export let arms = fn(subject: Type, source: Array<Arm>): Array<Covers> {
+  let id = match (subject) { Enum(id) => id, _ => -1 };
+  let covered: Array<Covers> = [];
+  let seen: Array<I32> = [];
+  let anything = false;
+  let a = 0;
+
+  while (a < source.len()) {
+    let arm: Covers = { keys: [], wildcard: false, bindings: [] };
+    let patterns = source[a].patterns;
+    let p = 0;
+
+    while (p < patterns.len()) {
+      let at = 0;
+      let key = -1;
+
+      match (patterns[p]) {
+        Wildcard(wildAt) => { at = wildAt; },
+        Bind(bindAt, _) => {
+          throw errorAt(bindAt, "", "not in JellyBaby: a binding as a whole pattern");
+        },
+        Variant(variantAt, name, fields) => {
+          at = variantAt;
+
+          if (id < 0) {
+            throw errorAt(at, "E0703", "a variant pattern cannot match " + typeName(subject));
+          }
+          key = _case(at, id, name, fields, arm.bindings);
+        },
+        Int(intAt, digits) => {
+          at = intAt;
+
+          match (subject) { I32 => null, _ => {
+            throw errorAt(at, "E0703", "an integer pattern cannot match " + typeName(subject));
+          } };
+          key = _constant(at, digits);
+        },
+      };
+      let full = (id >= 0) && (seen.len() == nominal(id).cases.len());
+      let repeated = (key >= 0) ? _contains(seen, key) : full;
+
+      if (anything || repeated) {
+        let already = "unreachable match arm: earlier arms already match ";
+        throw errorAt(at, "E0701", already + _shown(patterns[p], id, key));
+      }
+
+      if ((patterns.len() > 1) && (arm.bindings.len() > 0)) {
+        throw errorAt(arm.bindings[0].at, "", "not supported yet: alternatives that bind names");
+      }
+
+      if (key < 0) { arm.wildcard = true; } else {
+        arm.keys.push(key);
+        seen.push(key);
+      }
+      p++;
+    }
+    anything = anything || arm.wildcard;
+    covered.push(arm);
+    a++;
+  }
+  covered
+};
+
+// Whether one of the arms that cover `covered` has the key `key`.
+let _covers = fn(covered: Array<Covers>, key: I32): Bool {
+  let i = 0;
+  while ((i < covered.len()) && !_contains(covered[i].keys, key)) { i++; }
+  i < covered.len()
+};
+
+/* Returns the error for a match whose arms cover `covered` of a subject of type `subject`, naming
+ * the first case no arm covers, or an empty Bytes if every value is covered. */
+export let missing = fn(subject: Type, covered: Array<Covers>): Bytes {
+  // Only the last arm can have a `_`, since no arm after it could match.
+  if (covered[covered.len() - 1].wildcard) { return ""; }
+  let id = match (subject) { Enum(id) => id, _ => -1 };
+  if (id < 0) { return "match is not exhaustive: add a `_` arm"; }
+  let cases = nominal(id).cases;
+  let tag = 0;
+  while ((tag < cases.len()) && _covers(covered, tag)) { tag++; }
+  if (tag == cases.len()) { return ""; }
+  let fields = (cases[tag].fields.len() == 0) ? "" : "(\xe2\x80\xa6)";
+  "match is not exhaustive: missing " + cases[tag].name + fields
+};

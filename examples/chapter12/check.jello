@@ -1,0 +1,67 @@
+import { run } from std.io.Command;
+import { makeDirs, writeText } from std.io.File;
+import { indexOf, startsWith } from std.core.Bytes;
+import { getEnv } from std.io.Env;
+
+let dir = List.len(System.args) > 0 ? List.head(System.args) : "examples/chapter12";
+let compiler = "build/jb12.jlo";
+// The jlo_tool to assemble with, which JLO_TOOL overrides.
+let jloTool = getEnv("JLO_TOOL") == "" ? "jlo_tool" : getEnv("JLO_TOOL");
+let failed = false;
+
+let say = fn(text: Bytes): Void { writeText("/dev/stdout", text + "\n"); };
+
+let check = fn(ok: Bool, name: Bytes): Void {
+  say((ok ? "ok   " : "FAIL ") + name);
+  if (!ok) { failed = true; }
+};
+
+// Returns what running `module` prints, with a trap's function and pc left out.
+let ran = fn(module: Bytes): Bytes {
+  let (_, out, err) = run(["jello", module], []);
+  let at = err.indexOf(" in function ");
+  let lineEnd = err.indexOf("\n");
+  out + (at < 0 ? err : err.slice(0, at) + err.slice(lineEnd, err.len() - lineEnd))
+};
+
+// Returns the errors `file` gives with our compiler or jelloc, or else what it prints when run.
+let result = fn(file: Bytes, ours: Bool): Bytes {
+  let (built, _, err) = ours ? run(["jello", compiler, file, "--out", "build/check.jlo.txt"], [])
+    : run(["jelloc", file, "--out", "build/reference.jlo"], []);
+  if (built != 0) { return err; }
+  if (!ours) { return ran("build/reference.jlo"); }
+  let assemble = [jloTool, "asm", "build/check.jlo.txt", "-o", "build/check.jlo"];
+  let (assembled, _, asmErr) = run(assemble, []);
+  assembled == 0 ? ran("build/check.jlo") : asmErr
+};
+
+makeDirs("build");
+let (built, _, buildErr) = run(["jelloc", "src/chapter12/Main.jello", "--out", compiler], []);
+
+if (built != 0) {
+  writeText("/dev/stderr", buildErr);
+  System.exit(1);
+}
+
+for (name in ["fizzbuzz", "reverse", "caesar", "bounds", "arity"]) {
+  let file = dir + "/" + name + ".jello";
+  check(result(file, true) == result(file, false), name);
+}
+
+// Forms jelloc accepts that JellyBaby leaves out, each with the error JellyBaby gives.
+let forms = [
+  ("let s = \"x\";\ns[0]", "2:1: not in JellyBaby: indexing Bytes"),
+  ("let s = \"x\";\ns.indexOf(\"a\")", "2:1: unknown method indexOf of Bytes [E0800]"),
+];
+
+for (form in forms) {
+  let (source, message) = form;
+  writeText("build/check-form.jello", source + "\n");
+  let (_, _, err) = run(["jello", compiler, "build/check-form.jello"], []);
+  check(err.startsWith("build/check-form.jello:" + message + "\n"), message);
+}
+
+let (corpus, out, err) = run(["jelloc", "run", "scripts/Corpus.jello", "12"], []);
+writeText("/dev/stdout", out + err);
+if ((corpus != 0) || failed) { System.exit(1); }
+say("all checks ok");

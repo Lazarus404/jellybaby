@@ -1,0 +1,63 @@
+import { run } from std.io.Command;
+import { exists, makeDirs, readText, writeText } from std.io.File;
+import { endsWith, indexOf } from std.core.Bytes;
+import { isProgram, jloTool, testName, trapped } from Runs;
+
+/* Records what jelloc makes of each test file: with --hir its typed tree in NAME.hir, otherwise
+ * what the program prints in NAME.out. With --ir N or --jlo N it records what chapter N's own
+ * compiler, built in build/jbN.jlo, prints for that flag instead, in tests/golden/NAME.ir or
+ * NAME.jlo. A test of several modules is named by its `Main.jello`, and its files are written
+ * beside its directory. An existing file is only compared, unless --write is given. Files are
+ * written as bytes, so they match on every platform, whatever a shell redirect does. */
+
+let args = System.args;
+let write = List.contains(args, "--write");
+let hir = List.contains(args, "--hir");
+let goldenChapter: ?Bytes = null;
+let goldenKind = "";
+let previous = "";
+
+for (word in args) {
+  if ((previous == "--ir") || (previous == "--jlo")) {
+    goldenChapter = word;
+    goldenKind = previous.slice(2, previous.len() - 2);
+  }
+  previous = word;
+}
+makeDirs("build/capture");
+makeDirs("tests/golden");
+
+// Returns what the program in `file` prints, or `trap KIND` if it traps.
+let printed = fn(file: Bytes, name: Bytes): Bytes {
+  let module = "build/capture/" + name + ".jlo";
+  let (compiled, _, compileErr) = run(["jelloc", file, "--out", module], []);
+  if (compiled != 0) { throw compileErr; }
+  let (status, out, err) = run([jloTool(), "run", "--print", "--fuel", "10000000", module], []);
+  if (status == 0) { return out; }
+  if (err.indexOf("TRAP code=") < 0) { throw err; }
+  trapped(err, module, file, true)
+};
+
+// Returns what `command` prints, which must succeed.
+let stdoutOf = fn(command: Array<Bytes>): Bytes {
+  let (status, out, err) = run(command, []);
+  if (status != 0) { throw err; }
+  out
+};
+
+for (file in args) {
+  if (!file.endsWith(".jello") || !isProgram(file)) { continue; }
+  let name = testName(file);
+  let base = file.slice(0, file.indexOf(name) + name.len());
+  let compiler = "build/jb" + (goldenChapter ?? "") + ".jlo";
+  let out = goldenChapter != null ? stdoutOf(["jello", compiler, file, "--" + goldenKind])
+    : hir ? stdoutOf(["jelloc", file, "--hir"]) : printed(file, name);
+  let path = goldenChapter != null ? "tests/golden/" + name + "." + goldenKind
+    : base + (hir ? ".hir" : ".out");
+
+  if (!exists(path) || write) {
+    writeText(path, out);
+  } else if (readText(path) != out) {
+    writeText("/dev/stdout", "DIFF " + path + "\nwant: " + readText(path) + "got:  " + out);
+  }
+}

@@ -1,0 +1,26 @@
+typedef Row = { let celsius: I32; let fahrenheit: I32; };
+
+let toFahrenheit = fn(c: I32): I32 { c * 9 / 5 + 32 };
+
+let pad = fn(n: I32, width: I32): Bytes {
+  let text = Std.string(n);
+  while (text.len() < width) { text = " " + text; }
+  text
+};
+
+let rows: Array<Row> = [];
+let c = -10;
+while (c <= 40) {
+  rows.push({ celsius: c, fahrenheit: toFahrenheit(c) });
+  c += 10;
+}
+
+let lines: Array<Bytes> = [];
+let i = 0;
+while (i < rows.len()) {
+  let row = rows[i];
+  lines.push(pad(row.celsius, 4) + " C = " + pad(row.fahrenheit,
+      4) + " F");
+  i++;
+}
+lines.join("\n")
